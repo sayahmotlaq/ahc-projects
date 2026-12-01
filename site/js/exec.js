@@ -43,7 +43,7 @@ export async function mountExec(root) {
     <div class="xh-glow"></div>
     <div class="xh-top"><span class="xh-chip">${ico('sparkle')} نظرة القيادة</span><span class="xh-date">${dateAr(now)}<i>·</i>${esc(hijri(now))}</span></div>
     <h1>${greet()}${name ? '، ' + esc(name) : ''}</h1>
-    <p class="xh-lead">هذه صفحتك في منصة إدارة الخدمات الفنية: صورة واحدة لحال الأقسام الثمانية والمشاريع والتشغيل، تتحدث لحظياً من عمل الفرق نفسها.</p>
+    <p class="xh-lead">هذه صفحتك في منصة إدارة الخدمات الفنية: صورة واحدة لحال الأقسام الثمانية والمشاريع والتشغيل، تتحدث لحظياً من عمل الفرق نفسها — منظومة مترابطة بُنيت تراكمياً على مدى أكثر من أربعة أشهر، تحكمها مراجع ومعايير ثابتة.</p>
     <div class="xh-story">${[
       [exe.length, 'مشروعاً قيد التنفيذ', 'folder'],
       [mil(value), 'ريال قيمة ما يُنفَّذ الآن', 'coins'],

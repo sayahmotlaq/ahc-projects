@@ -68,3 +68,12 @@ section{padding:70px 20px} section h2{font-size:clamp(22px,3.4vw,32px);color:var
 @media (max-width:560px){.wgrid{grid-template-columns:1fr} section{padding:54px 16px} .wlogo{height:60px} .wbox{padding:24px 18px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important} .wfilm,.wact,.wtour,.wcard{opacity:1;transform:none}}
 .wpw input{padding-left:42px}
+.wstory{background:linear-gradient(165deg,#0B2740,#123B5C 60%,#1B6CA8);color:#fff;text-align:center}
+.ws-in{max-width:1040px;margin:0 auto} .wstory small{color:#7FD0F2;font-weight:800;font-size:14px} .wstory h2{color:#fff;margin-top:4px}
+.ws-lead{max-width:720px;margin:14px auto 0;color:#D6E6F2;font-size:16.5px;line-height:2} .ws-lead b{color:#fff}
+.ws-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px auto 26px;max-width:860px}
+.ws-stats div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:18px;padding:18px 10px;opacity:0;transform:translateY(14px);transition:all .6s;transition-delay:var(--d)}
+.ws-stats.in div{opacity:1;transform:none} .ws-stats b{display:block;font-size:38px;font-weight:800;color:#7FD0F2;line-height:1.1;direction:ltr} .ws-stats span{font-size:13.5px;color:#CFE3F1;font-weight:700}
+.ws-pil{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;text-align:start}
+.wstory .wcard{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)} .wstory .wcard b{color:#fff} .wstory .wcard p{color:#CFE3F1}
+@media (max-width:760px){.ws-stats{grid-template-columns:1fr 1fr} .ws-pil{grid-template-columns:1fr}}

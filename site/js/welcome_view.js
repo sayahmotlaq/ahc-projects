@@ -57,6 +57,15 @@ async function main() {
   </section>
   <section class="wfeat"><h2>ما الذي تجدونه في المنصة</h2><div class="wgrid">${FEATURES.map(([i, t, d], k) => `<div class="wcard" style="--d:${k * 70}ms"><i>${IC[i]}</i><b>${t}</b><p>${d}</p></div>`).join('')}</div>
     <p class="wpersona">${IC.eye}<span>كل مستخدم تتشكل له المنصة بحسب منصبه: القيادة ترى نظرة شاملة للأقسام والمشاريع، ورئيس القسم يرى قسمه، والمهندس يرى مشاريعه، ومدير المرفق يرى منشآته.</span></p></section>
+
+  <section class="wstory"><div class="ws-in"><small>ليست عمل يوم</small><h2>منظومة بُنيت لتبقى</h2>
+    <p class="ws-lead">المنصة ليست برنامجاً جاهزاً ولا عملاً أُنجز في يوم؛ هي حصيلة <b>أكثر من أربعة أشهر من البناء التراكمي المتواصل</b> داخل إدارة الخدمات الفنية، صُممت حول طريقة عملنا الفعلية، ونضجت عبر <b>أكثر من 130 تحديثاً متتالياً</b>.</p>
+    <div class="ws-stats">${[['+4', 'أشهر بناء متواصل'], ['+130', 'تحديثاً متتالياً'], ['69', 'إجراءً موثقاً مترابطاً'], ['87', 'مرحلة بناء لقاعدة البيانات']].map(([n, l], k) => `<div style="--d:${k * 90}ms"><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+    <div class="ws-pil">${[
+      ['مترابطة من أولها لآخرها', 'كل إجراء متصل بما قبله وما بعده: البلاغ يصبح عملاً، والعمل يُحال بين الأقسام، والاحتياج يصبح مشروعاً يمر بمراحله حتى الضمان — دون إعادة إدخال ولا ضياع.'],
+      ['مرجع واحد ومعايير ثابتة', 'معايير التجمع والمواد والمصنّعون المعتمدون وأدلة الإجراءات واشتراطات التسليم في مكتبة واحدة، وكل شاشة تحيل إلى مصدرها.'],
+      ['لا مجال للحياد عن الطريق الصحيح', 'الضوابط والصلاحيات مبنية في قاعدة البيانات نفسها: لا عمل بلا إجراء، ولا إغلاق بلا توثيق، ولا تعديل خارج الصلاحية — مهما تغيّر الأشخاص.'],
+      ['تقنيات حديثة', 'قاعدة بيانات سحابية آمنة، وإشعارات فورية، وتعمل كتطبيق على الجوال، وتقارير بروابط مباشرة للقيادة.']].map(([t, d], k) => `<div class="wcard" style="--d:${k * 80}ms"><b>${t}</b><p>${d}</p></div>`).join('')}</div></div></section>
   <section class="wact" id="act"><div class="wbox" id="wbox"></div></section>
   <section class="wtour"><div class="wt-ic">${IC.hand}</div><div class="wt-tx"><h3>جولة تعريفية</h3><p>إن رغبتم في جولة تعريفية تشرح المنصة ومزاياها، يسعدنا ترتيبها في الوقت الذي يناسبكم — يكفي إبلاغنا في أي وقت.</p>
     <div class="wsign"><b>صالح السميران</b><small>رئيس قسم المشاريع — إدارة الخدمات الفنية</small></div></div>
@@ -70,7 +79,7 @@ async function main() {
   v.onclick = () => { if (v.paused) v.play(); else v.pause(); };
   if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) v.play().catch(() => { }); else v.pause(); }), { threshold: .4 }).observe(v);
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 }) : null;
-  document.querySelectorAll('.wcard,.wfilm,.wact,.wtour').forEach(el => io ? io.observe(el) : el.classList.add('in'));
+  document.querySelectorAll('.wcard,.wfilm,.wact,.wtour,.ws-stats').forEach(el => io ? io.observe(el) : el.classList.add('in'));
   $('#wtour').onclick = async e => { const b = e.currentTarget; b.disabled = true; try { const { data } = await sb.rpc('request_tour', { t: token }); if (!data?.ok) throw 0; b.textContent = 'وصل طلبكم — سنتواصل معكم قريباً'; } catch (er) { b.disabled = false; b.textContent = 'تعذّر الإرسال، حاول مجدداً'; } };
   renderAct(info);
 }
