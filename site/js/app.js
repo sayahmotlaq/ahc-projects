@@ -13,20 +13,47 @@ const ASSET_U = ['MNT', 'BME', 'IT', 'MED', 'SAF', 'GEN'], PLAN_U = ['MNT', 'BME
 const SUBS = c => c === 'PRJ' ? [['dashboard', 'لوحة المشاريع', 'chart', 'read'], ['projects', 'المشاريع', 'folder', 'read'], ['studies', 'الدراسات', 'ruler', 'read'], ['work', 'المهام والطلبات', 'check', 'read'], ['records', 'المستندات والاعتمادات', 'doc', 'read'], ['payments', 'المستخلصات', 'coins', 'read'], ['agreements', 'الاتفاقيات', 'hand', 'read'], ['dept/PRJ/work', 'طلبات القسم', 'inbox', 'ops'], ['dept/PRJ/team', 'الفريق', 'users', 'ops']]
   : [...(c === 'TRN' ? [['dept/TRN/fleet', 'لوحة الحركة', 'car', 'ops'], ['dept/TRN/trips', 'سجل الحركة', 'clip2', 'ops'], ['dept/TRN/vehicles', 'الأسطول', 'key', 'ops']] : []), ['dept/' + c + '/work', 'الأعمال والبلاغات', 'inbox', 'ops'], ...(c === 'FAC' ? [['dept/FAC/locations', 'المواقع والغرف', 'map', 'ops']] : []), ...(['FAC', 'MNT'].includes(c) ? [['fm', 'المتابعة', 'pulse', 'ops']] : []), ...(ASSET_U.includes(c) ? [['dept/' + c + '/assets', 'الأصول', 'stamp', 'ops']] : []), ...(PLAN_U.includes(c) ? [['dept/' + c + '/plans', 'الأعمال المخططة', 'clock', 'ops']] : []), ['dept/' + c + '/team', 'الفريق', 'users', 'ops']];
 // قائمة مسطحة للبحث ⌘K
-const NAV = [...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
+const NAV = [['exec', 'نظرة القيادة', 'sparkle', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
 const ALIAS = { treport: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records', tasks: 'work', requests: 'work', challenges: 'work', project: 'projects', ref: 'library', handover: 'library', gov: 'library', manuals: 'library', spec: 'studies' };
 // الصفحات المجمّعة بتبويبات (الروابط القديمة تفتح داخلها)
 const HUBR = { work: 'work', tasks: 'work', requests: 'work', challenges: 'work', records: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records' };
 // الوصول: read = من يقرأ المنصة كاملة، ops = هم + موظفو الأقسام الفنية، any = الجميع (ومنهم المبلّغ)، أو دور/أدوار محددة
 const OPS_ROLES = ['facility', 'tech'];
 const allow = a => { const r = role(); if (!a || a === 'any') return true; if (a === 'read') return canRead(); if (a === 'ops') return canRead() || OPS_ROLES.includes(r); return Array.isArray(a) ? a.includes(r) : r === a; };
-const ROUTE_ACCESS = { services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read' };
-const home = () => { const r = role(); if (r === 'requester') return 'ops'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
+const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read' };
+const home = () => { const r = role(); if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
 const bottomFor = () => { const r = role(), u = session.profile?.unit;
+  if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['tsd', 'الإدارة', 'dash'], ['more', 'المزيد', 'menu']];
   if (r === 'requester') return [['ops/mine', 'طلباتي', 'inbox'], ['ops/new', 'طلب جديد', 'plus'], ['settings', 'الإعدادات', 'cog'], ['more', 'المزيد', 'menu']];
   if (u === 'TRN' && OPS_ROLES.concat('head').includes(r)) return [['dept/TRN/fleet', 'الحركة', 'car'], ['dept/TRN/trips', 'السجل', 'clip2'], ['ops', 'البلاغات', 'inbox'], ['more', 'المزيد', 'menu']];
   if (OPS_ROLES.includes(r)) return [[u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['ops', 'البلاغات', 'inbox'], ['fm', 'المتابعة', 'pulse'], ['more', 'المزيد', 'menu']];
   return [['today', 'يومي', 'sun'], ['ops', 'البلاغات', 'inbox'], ['projects', 'المشاريع', 'folder'], ['work', 'المهام', 'check'], ['more', 'المزيد', 'menu']]; };
+
+// ---------- مساحة كل مستخدم بحسب منصبه
+const UNAME = c => (DEPTS.find(d => d[0] === c) || [])[1] || '';
+export function persona() {
+  const r = role(), u = session.profile?.unit || null, t = session.profile?.title || '';
+  const L = (k, n, i, a = 'any') => [k, n, i, a];
+  if (r === 'viewer') return { key: 'exec', label: 'مساحة القيادة', sub: t || 'القيادة والاطلاع', icon: 'star', unit: null,
+    main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('map', 'الخريطة', 'map', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('report', 'التقارير', 'chart', 'read')] };
+  if (r === 'admin') return { key: 'admin', label: 'مساحة مدير النظام', sub: t || 'إدارة المنصة', icon: 'cog', unit: u || 'PRJ',
+    main: [L('today', 'يومي', 'sun', 'read'), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
+  if (r === 'engineer') return { key: 'eng', label: 'مساحة مهندس المشاريع', sub: t || 'قسم المشاريع', icon: 'prj', unit: 'PRJ',
+    main: [L('today', 'يومي', 'sun', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('me', 'إنجازاتي', 'users', ['engineer', 'clerk'])] };
+  if (r === 'finance') return { key: 'fin', label: 'مساحة المالية', sub: t || 'المستخلصات والصرف', icon: 'coins', unit: null,
+    main: [L('payments', 'المستخلصات', 'coins', 'read'), L('projects', 'المشاريع', 'folder', 'read'), L('today', 'يومي', 'sun', 'read')] };
+  if (r === 'clerk') return { key: 'clerk', label: 'المساحة الإدارية', sub: t || 'المستندات والمتابعة', icon: 'doc', unit: null,
+    main: [L('today', 'يومي', 'sun', 'read'), L('records', 'المستندات والاعتمادات', 'doc', 'read'), L('projects', 'المشاريع', 'folder', 'read'), L('work', 'المهام والطلبات', 'check', 'read'), L('me', 'إنجازاتي', 'users', ['engineer', 'clerk'])] };
+  if (r === 'head') return { key: 'head', label: 'مساحة رئيس القسم', sub: t || ('قسم ' + UNAME(u)), icon: 'shield', unit: u,
+    main: [L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
+  if (r === 'facility') return { key: 'fac', label: 'مساحة مدير المرفق', sub: t || 'منشآتي', icon: 'hospital', unit: u,
+    main: [L('fm', 'المتابعة', 'pulse', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('map', 'الخريطة', 'map', 'read')] };
+  if (r === 'tech') return { key: 'tech', label: 'مساحة القسم', sub: t || ('قسم ' + UNAME(u)), icon: 'wrench', unit: u,
+    main: [L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
+  if (r === 'requester') return { key: 'req', label: 'مساحة المنشأة', sub: t || 'بلاغاتي وطلباتي', icon: 'hospital', unit: null,
+    main: [L('ops/mine', 'طلباتي', 'inbox'), L('ops/new', 'طلب جديد', 'plus'), L('services', 'دليل الخدمات', 'book')] };
+  return { key: 'x', label: 'المنصة', sub: '', icon: 'dash', unit: null, main: [] };
+}
 
 let projIndex = null;
 function shell(inner) {
@@ -34,10 +61,19 @@ function shell(inner) {
   const icon = n => n.startsWith('dot:') ? `<i class="ndot" style="--c:#${n.slice(4)}"></i>` : ico(n);
   const link = n => `<a href="#/${n[0]}" data-nav="${n[0]}">${icon(n[2])}<span>${n[1]}</span><span class="cnt" data-cnt="${n[0]}"></span></a>`;
   let opened = []; try { opened = JSON.parse(localStorage.getItem('ahc_open') || '[]'); } catch (e) { }
-  const links = () => { const top = TOP.filter(n => allow(n[3])), sys = SYS.filter(n => allow(n[3])), deps = allow('ops') ? DEPTS : [];
-    return top.map(link).join('') + (deps.length ? '<div class="sec">الأقسام</div>' + deps.map(([c, nm, col]) => { const sub = SUBS(c).filter(x => allow(x[3]));
-      return `<div class="ngrp ${opened.includes(c) ? 'open' : ''}" data-grp="${c}" style="--c:#${col}"><a href="#/dept/${c}" data-nav="dept/${c}">${icon('dot:' + col)}<span>${nm}</span><span class="cnt" data-cnt="dept/${c}"></span><i class="nchev" data-tg="${c}" title="عرض صفحات القسم">${ico('chev')}</i></a><div class="nsub">${sub.map(link).join('')}</div></div>`; }).join('') : '')
-      + '<div class="sec">النظام</div>' + sys.map(link).join(''); };
+  // القائمة تتشكل بحسب منصب المستخدم: مساحته أولاً، ثم قسمه، ثم «الأقسام» و«المزيد» مطويّاً
+  const P = persona(), shown = new Set();
+  const pick = arr => arr.filter(n => n && allow(n[3])).filter(n => !shown.has(n[0]) && shown.add(n[0]));
+  const links = () => { shown.clear();
+    const main = pick(P.main), unitSubs = P.unit ? pick([['dept/' + P.unit, 'لوحة القسم', 'dash', 'ops'], ...SUBS(P.unit)]) : [];
+    const D = DEPTS.find(d => d[0] === P.unit);
+    const pool = [...TOP, ...(allow('ops') ? [['units', 'كل الأقسام', 'building', 'ops']] : []), ...(P.unit !== 'PRJ' && canRead() ? SUBS('PRJ').filter(x => !x[0].startsWith('dept/')) : []), ...SYS.filter(n => !['settings', 'admin'].includes(n[0]))];
+    const more = pick(pool);
+    return `<div class="pspace"><i>${ico(P.icon)}</i><div><small>${esc(P.label)}</small><b>${esc(P.sub)}</b></div></div>`
+      + main.map(link).join('')
+      + (unitSubs.length ? `<div class="sec">${P.unit === 'PRJ' && role() !== 'admin' ? 'عملي' : 'قسمي'} — ${esc(D ? D[1] : '')}</div><div class="nunit" style="--c:#${D ? D[2] : '27A8DF'}">${unitSubs.map(link).join('')}</div>` : '')
+      + (more.length ? `<div class="nmore ${openMore ? 'open' : ''}"><button class="sec smore" data-more>المزيد <span>${more.length}</span>${ico('chev')}</button><div class="nsub">${more.map(link).join('')}</div></div>` : ''); };
+  let openMore = false; try { openMore = localStorage.getItem('ahc_more') === '1'; } catch (e) { }
   const mini = (() => { try { return localStorage.getItem('ahc_mini') === '1'; } catch (e) { return false; } })();
   app.innerHTML = `<div class="app2 ${mini ? 'mini' : ''}" id="app2">
     <aside class="side"><a class="brand" href="#/${home()}"><img src="assets/logo.png" alt=""><div><b>إدارة الخدمات الفنية</b><small>تجمع الأحساء الصحي</small></div></a>
@@ -45,14 +81,17 @@ function shell(inner) {
       <button class="fold" id="fold" title="طيّ القائمة">${ico('fold')}</button></aside>
     <div class="mainwrap">
       <div class="topbar"><div class="gsearch" id="gsearch">${ico('search')}<span>ابحث عن صفحة أو مشروع أو قسم…</span><kbd>⌘K</kbd></div><span class="sp"></span><button class="btn primary newbtn" id="newBtn" title="إنشاء جديد من أي مكان (N)">＋ <span>جديد</span></button><span id="bellhost"></span>
-        <div class="user"><div><b>${esc(p?.full_name || '')}</b><small>${esc(ROLES[role()] || '')}</small></div><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div></div>
-        <button class="ib" id="logout" title="خروج">${ico('logout')}</button></div>
+        <div class="user" id="userBtn" tabindex="0" role="button" aria-haspopup="menu"><div><b>${esc(p?.full_name || '')}</b><small>${esc(p?.title || ROLES[role()] || '')}</small></div><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div>
+          <div class="umenu" id="umenu" role="menu"><div class="umh"><b>${esc(p?.full_name || '')}</b><small>${esc(P.label)}</small></div>${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(n => `<a href="#/${n[0]}" role="menuitem">${ico(n[2])}<span>${n[1]}</span></a>`).join('')}<a href="#" id="logout" role="menuitem">${ico('logout')}<span>خروج</span></a></div></div></div>
       <main id="main">${inner || ''}</main></div></div>
     <nav class="bottom">${bottomFor().map(b => `<a href="${b[0] === 'more' ? '#' : '#/' + b[0]}" data-nav="${b[0]}" ${b[0] === 'more' ? 'id="moreBtn"' : ''}>${ico(b[2])}${b[1]}<span class="cnt" data-cnt="${b[0]}"></span></a>`).join('')}</nav>
-    <div class="sheet" id="sheet"><div class="sh">${links()}<a href="#" id="logout2">${ico('logout')}<span>خروج</span></a></div></div>`;
+    <div class="sheet" id="sheet"><div class="sh">${links()}<div class="sec">الحساب</div>${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(link).join('')}<a href="#" id="logout2">${ico('logout')}<span>خروج</span></a></div></div>`;
   const out = async () => { await sb.auth.signOut(); location.hash = ''; boot(); };
   $('#newBtn').onclick = async () => (await import('./create.js')).openCreate();
-  $('#logout').onclick = out; $('#logout2').onclick = e => { e.preventDefault(); out(); };
+  $('#logout').onclick = e => { e.preventDefault(); out(); }; $('#logout2').onclick = e => { e.preventDefault(); out(); };
+  const ub = $('#userBtn'); ub.onclick = e => { if (e.target.closest('#umenu a')) return ub.classList.remove('open'); ub.classList.toggle('open'); }; ub.onkeydown = e => { if (e.key === 'Enter') ub.classList.toggle('open'); if (e.key === 'Escape') ub.classList.remove('open'); };
+  document.addEventListener('click', e => { if (!e.target.closest('#userBtn')) ub.classList.remove('open'); });
+  $$('[data-more]').forEach(b => b.onclick = e => { e.preventDefault(); const g = b.closest('.nmore'); const o = !g.classList.contains('open'); $$('.nmore').forEach(x => x.classList.toggle('open', o)); try { localStorage.setItem('ahc_more', o ? '1' : '0'); } catch (er) { } });
   $('#fold').onclick = () => { const a = $('#app2'); a.classList.toggle('mini'); try { localStorage.setItem('ahc_mini', a.classList.contains('mini') ? '1' : '0'); } catch (e) { } };
   $('#moreBtn').onclick = e => { e.preventDefault(); $('#sheet').classList.toggle('show'); };
   $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-tg]')) return; if (e.target === $('#sheet') || e.target.closest('a')) $('#sheet').classList.remove('show'); });
@@ -171,7 +210,7 @@ async function route() {
   const [path, query] = h.split('?'); const params = new URLSearchParams(query || '');
   const parts = path.split('/'); const main = $('#main'); if (!main) shell('');
   const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0]); watch(m);
-  const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); }
+  const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept', 'exec', 'units'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); }
   try {
     if (HUBR[parts[0]]) { const H = await import('./hub.js'); const hub = HUBR[parts[0]]; await H.mountHub(m, hub, parts[0] === hub ? (params.get('t') || '') : parts[0], params); }
     else if (parts[0] === 'library') { const { mountLibrary } = await import('./library.js'); mountLibrary(m); }
@@ -196,6 +235,8 @@ async function route() {
     else if (parts[0] === 'performance') { const pf = await import('./perf.js'); if (parts[1]) await pf.mountPerson(m, parts[1], params); else await pf.mountPerformance(m, params); }
     else if (parts[0] === 'me') { const { mountMyWork } = await import('./perf.js'); await mountMyWork(m, params); }
     else if (parts[0] === 'open') { const k = parts[1], id = parts[2]; history.replaceState(null, '', location.pathname + location.search + '#/today'); setNav('today'); const { mountToday } = await import('./today.js'); await mountToday(m, new URLSearchParams()); const { openQuick } = await import('./quick.js'); openQuick({ q: { k, id: /^\d+$/.test(id) ? +id : id }, link: '#/today' }, () => route()); }
+    else if (parts[0] === 'exec') { const { mountExec } = await import('./exec.js'); await mountExec(m); }
+    else if (parts[0] === 'units') { const { mountUnits } = await import('./depts.js'); await mountUnits(m); }
     else if (parts[0] === 'tsd') { const d = await import('./depts.js'); if (parts[1] === 'report') await d.mountTSDReport(m, params); else await d.mountTSD(m); }
     else if (parts[0] === 'dept') { const { mountDept } = await import('./depts.js'); await mountDept(m, parts[1], parts[2] || 'overview', params); }
     else if (parts[0] === 'fleet') { const { mountMyFleet } = await import('./fleet.js'); await mountMyFleet(m); }

@@ -11,7 +11,7 @@ const perLabel = p => p.every === 1 ? { day: 'يومياً', week: 'أسبوعي
 const MAN_PREFIX = { PRJ: 'P', FAC: 'F', MNT: 'M', SAF: 'H', BME: 'B', MED: 'E', GEN: 'S', IT: 'T', TRN: 'V' };
 const month = () => new Date().toISOString().slice(0, 7);
 const units = () => O.G.units.filter(u => u.kind === 'unit' && u.active !== false);
-function stats(list) {
+export function stats(list) {
   const open = list.filter(isOpen), m = month();
   const doneM = list.filter(i => i.status === 'done' && (i.closed_at || '').slice(0, 7) === m);
   const tt = doneM.map(i => new Date(i.resolved_at || i.closed_at) - new Date(i.created_at)).filter(x => x > 0);
@@ -23,13 +23,13 @@ function stats(list) {
 }
 const kpi = (cls, big, lbl, sub = '', href = '') => `<${href ? `a href="${href}"` : 'div'} class="fmk ${cls}"><b>${big}</b><span>${lbl}</span>${sub ? `<small>${sub}</small>` : ''}</${href ? 'a' : 'div'}>`;
 // الإحالات الجارية بين الأقسام: عنصر ابن مفتوح في قسم يختلف عن قسم أبيه
-function flows() {
+export function flows() {
   const m = {};
   O.items.filter(i => i.parent_id && isOpen(i)).forEach(i => { const p = O.I[i.parent_id]; if (!p || p.unit === i.unit) return; const k = p.unit + '>' + i.unit; (m[k] ||= { from: p.unit, to: i.unit, items: [] }).items.push(i); });
   return Object.values(m).sort((a, b) => b.items.length - a.items.length);
 }
 let FMS = null;
-async function fmState() {
+export async function fmState() {
   if (FMS) return FMS;
   try { const [sys, latest] = await Promise.all([q(sb.from('fm_systems').select('code,name,owner,critical').eq('active', true).eq('track', 'SYS')), q(sb.from('v_fm_latest').select('facility_id,system_code,status'))]);
     FMS = { sys, latest }; } catch (e) { FMS = { sys: [], latest: [] }; }
@@ -47,10 +47,7 @@ export async function mountTSD(root) {
       <div class="btnrow">${canFile() ? '<button class="btn primary" id="tNew">＋ بلاغ أو طلب</button>' : ''}<a class="btn" href="#/ops/list">كل الأعمال</a><a class="btn" href="#/tsd/report">التقرير الشهري</a><a class="btn" href="#/map?l=ops">على الخريطة</a></div></div>
       ${netSvg(us, fl)}
       <div class="tsdk">${[[all.open, 'عمل مفتوح'], [all.late, 'متأخر عن مهلته', all.late ? 'r' : ''], [all.urgent, 'طارئ أو عاجل', all.urgent ? 'a' : ''], [all.doneM, 'أُنجز هذا الشهر', 'g'], [all.sla == null ? '—' : all.sla + '٪', 'ضمن المهلة'], [all.rating || '—', 'رضا أصحاب الطلبات']].map(([b, l, c]) => `<div class="${c || ''}"><b>${b}</b><span>${l}</span></div>`).join('')}</div></div>
-    <div class="tsdunits">${us.map(u => { const s = stats(O.items.filter(i => i.unit === u.code)); const sysBad = bad.filter(l => fm.sys.find(x => x.code === l.system_code)?.owner === u.code).length;
-      return `<a class="tsdu" href="#/dept/${u.code}" style="--c:#${u.color}"><div class="tsdu-h"><b>${esc(u.short)}</b>${u.head ? `<small>${esc(u.head)}</small>` : ''}</div>
-        <div class="tsdu-n"><span><b>${s.open}</b>مفتوح</span><span class="${s.late ? 'r' : ''}"><b>${s.late}</b>متأخر</span><span><b>${s.doneM}</b>أُنجز</span></div>
-        <div class="tsdu-f">${s.fresh ? `<i class="fresh">${s.fresh} جديد</i>` : ''}${s.urgent ? `<i class="urg">${s.urgent} عاجل</i>` : ''}${sysBad ? `<i class="sys">${ico('hospital')} ${sysBad} نظام معطل</i>` : ''}${!s.fresh && !s.urgent && !sysBad ? '<i class="ok">مستقر</i>' : ''}</div></a>`; }).join('')}</div>
+    ${unitsGrid(us, fm)}
     ${(() => { const c = activeCritical(); return `<div class="pcard"><h2>نافذ الآن في المنشآت <small class="muted">إغلاقات · تصاريح عمل · تعطيل أنظمة حريق · إيقافات مخططة (${c.length})</small></h2>${criticalHtml(c)}</div>`; })()}
     <div class="fm2col">
       <div class="pcard"><h2>العمل بين الأقسام <a class="small" href="#/ops/list">الكل ‹</a></h2>${fl.length ? `<div class="oflows">${fl.map(x => `<button class="oflow" data-flow="${x.from}>${x.to}">${uchip(x.from)}<span class="arr">←</span>${uchip(x.to)}<b>${x.items.length}</b><small>${esc(x.items.slice(0, 2).map(i => i.title).join('، '))}</small></button>`).join('')}</div>` : '<p class="muted">لا إحالات جارية بين الأقسام الآن. عند إحالة جزء من عمل لقسم آخر يظهر المسار هنا.</p>'}
@@ -64,6 +61,21 @@ export async function mountTSD(root) {
   bindRows(root, re);
   $$('[data-flow]', root).forEach(b => b.onclick = () => { const [a, z] = b.dataset.flow.split('>'); const l = O.items.filter(i => i.unit === z && isOpen(i) && O.I[i.parent_id]?.unit === a);
     modal(`<div class="olist">${l.map(i => itemRow(i)).join('')}</div>`, { title: `إحالات ${uname(a)} ← ${uname(z)}`, wide: true, onOpen: (w, c) => $$('[data-oi]', w).forEach(x => x.onclick = () => { c(); openItem(+x.dataset.oi, re); }) }); });
+}
+
+
+// شبكة الأقسام (لوحة الإدارة وصفحة «كل الأقسام»)
+export function unitsGrid(us, fm) {
+  const bad = fm.latest.filter(l => ['down', 'partial'].includes(l.status));
+  return `<div class="tsdunits">${us.map(u => { const s = stats(O.items.filter(i => i.unit === u.code)); const sysBad = bad.filter(l => fm.sys.find(x => x.code === l.system_code)?.owner === u.code).length;
+      return `<a class="tsdu" href="#/dept/${u.code}" style="--c:#${u.color}"><div class="tsdu-h"><b>${esc(u.short)}</b>${u.head ? `<small>${esc(u.head)}</small>` : ''}</div>
+        <div class="tsdu-n"><span><b>${s.open}</b>مفتوح</span><span class="${s.late ? 'r' : ''}"><b>${s.late}</b>متأخر</span><span><b>${s.doneM}</b>أُنجز</span></div>
+        <div class="tsdu-f">${s.fresh ? `<i class="fresh">${s.fresh} جديد</i>` : ''}${s.urgent ? `<i class="urg">${s.urgent} عاجل</i>` : ''}${sysBad ? `<i class="sys">${ico('hospital')} ${sysBad} نظام معطل</i>` : ''}${!s.fresh && !s.urgent && !sysBad ? '<i class="ok">مستقر</i>' : ''}</div></a>`; }).join('')}</div>`;
+}
+// ---------- «كل الأقسام» (#/units): بدل ثمانية أسطر في القائمة
+export async function mountUnits(root) {
+  await loadOps(); const fm = await fmState(); const us = units();
+  root.innerHTML = `<div class="toolbar"><div><h1 class="pagetitle">الأقسام الثمانية</h1><p class="muted small">كل قسم ببطاقته: المفتوح والمتأخر والمنجز هذا الشهر، والضغط يفتح لوحة القسم وصفحاته.</p></div><span class="sp"></span><a class="btn" href="#/tsd">الإدارة الحية</a></div>${unitsGrid(us, fm)}`;
 }
 
 // ---------- صفحة القسم (#/dept/<code>/<tab>)
@@ -376,7 +388,7 @@ export async function mountTSDReport(root, params) {
 }
 
 // ---------- «الإدارة الحية»: الأقسام حول مدير الإدارة، وخطوط التسليم المعرّفة في الدليل خافتة، والإحالات الجارية تتدفق بنقاط متحركة
-function netSvg(us, fl) {
+export function netSvg(us, fl) {
   const W = 480, H = 330, cx = W / 2, cy = H / 2 - 4, rx = 190, ry = 122;
   const P = {}; us.forEach((u, i) => { const a = (-90 + i * 360 / us.length) * Math.PI / 180; P[u.code] = { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a), u }; });
   const curve = (a, b, bend = .32) => { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; const qx = mx + (cx - mx) * bend, qy = my + (cy - my) * bend; return `M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`; };
@@ -396,7 +408,7 @@ function netSvg(us, fl) {
       <text class="tlbl" y="${below ? 38 : -30}">${esc(u.short)}</text>${s.late ? `<g class="tlate" transform="translate(16,-16)"><circle r="8"/><text y="3.5">${s.late}</text></g>` : ''}</g>`; }).join('')}
   </svg><div class="tnet-key"><span><i class="k1"></i>تسليم معرّف في الدليل</span><span><i class="k2"></i>إحالة جارية الآن</span><span><i class="k3"></i>متأخر أو عاجل</span></div></div>`;
 }
-function bindNet(root) {
+export function bindNet(root) {
   const svg = root.querySelector('.tnet svg'); if (!svg) return;
   const focus = u => { svg.classList.toggle('focus', !!u); svg.querySelectorAll('[data-a]').forEach(e => e.classList.toggle('hi', !!u && (e.dataset.a === u || e.dataset.b === u)));
     svg.querySelectorAll('.tnode').forEach(n => { const c = n.dataset.u; n.classList.toggle('hi', !!u && (c === u || [...svg.querySelectorAll(`.tlink.hi,.tflow.hi`)].some(e => e.dataset.a === c || e.dataset.b === c))); }); };
