@@ -35,7 +35,7 @@ export function persona() {
   const r = role(), u = session.profile?.unit || null, t = session.profile?.title || '';
   const L = (k, n, i, a = 'any') => [k, n, i, a];
   if (r === 'viewer') return { key: 'exec', label: 'مساحة القيادة', sub: t || 'القيادة والاطلاع', icon: 'star', unit: null,
-    main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('map', 'الخريطة', 'map', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('report', 'التقارير', 'chart', 'read')] };
+    main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('gov', 'الحوكمة والإجراءات', 'shieldok', 'ops'), L('standards', 'المعايير والمواد المعتمدة', 'stamp'), L('library', 'المكتبة والأدلة', 'book'), L('report', 'التقارير والتحليلات', 'chart', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('map', 'الخريطة', 'map', 'read')] };
   if (r === 'admin') return { key: 'admin', label: 'مساحة مدير النظام', sub: t || 'إدارة المنصة', icon: 'cog', unit: u || 'PRJ',
     main: [L('today', 'يومي', 'sun', 'read'), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
   if (r === 'engineer') return { key: 'eng', label: 'مساحة مهندس المشاريع', sub: t || 'قسم المشاريع', icon: 'prj', unit: 'PRJ',

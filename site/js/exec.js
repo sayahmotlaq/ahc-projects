@@ -22,10 +22,11 @@ function facCard(projects) {
 export async function mountExec(root) {
   const safe = p => Promise.resolve(p).catch(() => []);
   await loadOps();
-  const [projects, logs, fm] = await Promise.all([
+  const cnt = t => sb.from(t).select('*', { count: 'exact', head: true }).then(r => r.count || 0).catch(() => 0);
+  const [projects, logs, fm, nProc, nRule, nStd, nMat, nMan] = await Promise.all([
     safe(q(sb.from('projects').select('id,name,ref,facility,stage,contract_value,budget,progress_actual,progress_planned,end_date,start_date,updated_at').eq('archived', false))),
     safe(q(sb.from('project_stage_log').select('project_id,to_stage,at').in('to_stage', ['handover', 'warranty', 'closed']).gte('at', new Date(Date.now() - 200 * 864e5).toISOString()).order('at', { ascending: false }).limit(12))),
-    fmState()]);
+    fmState(), cnt('gov_processes'), cnt('gov_rules'), cnt('standards'), cnt('materials'), cnt('manual_templates')]);
   const P = Object.fromEntries(projects.map(p => [p.id, p]));
   const exe = projects.filter(p => p.stage === 'execution').sort((a, b) => (Number(b.contract_value) || 0) - (Number(a.contract_value) || 0));
   const value = exe.reduce((a, p) => a + (Number(p.contract_value) || Number(p.budget) || 0), 0);
@@ -53,6 +54,14 @@ export async function mountExec(root) {
       ...(O.items.length ? [[all.open, 'عملاً تشغيلياً مفتوحاً', 'inbox']] : [[O.fac.length, 'منشأة صحية', 'hospital']])].map(([b, l, i], k) => `<div class="xs" style="--d:${k * 70}ms">${ico(i)}<b>${b}</b><span>${l}</span></div>`).join('')}</div>
   </section>
 
+
+  <section class="xgov"><div class="xh2"><h2>المرجع الذي يحكم العمل</h2><a class="small" href="#/library">المكتبة الفنية ‹</a></div>
+    <p class="muted small">كل عمل في المنصة يسير وفق إجراء موثق ومعيار معتمد، وكل شاشة تحيل إلى مصدرها — فلا يحيد أحد عن الطريق الصحيح مهما تغيّر الأشخاص.</p>
+    <div class="xgv">${[
+      ['gov', 'shieldok', nProc, 'إجراءً موثقاً بخطواته', 'الحوكمة والإجراءات', 'من يفعل ماذا ومتى، ومصفوفة المسؤوليات والقواعد (' + nRule + ' قاعدة)'],
+      ['standards', 'stamp', nStd + nMat, 'معياراً ومادة معتمدة', 'المعايير والمواد', 'معايير التجمع والأكواد المرجعية والمصنّعون المعتمدون'],
+      ['library', 'book', nMan, 'دليلاً وتعليمات عمل', 'الأدلة', 'أدلة الأقسام والمنشآت وتعليمات العمل الميدانية'],
+      ['tsd/report', 'chart', 'لحظياً', 'تقارير ومؤشرات للقيادة', 'التقارير والتحليلات', 'التقرير الشهري والمؤشرات والمهل والرضا، وتقارير المشاريع']].map(([h, i, n, l, t, d], k) => `<a class="xgc" href="#/${h}" style="--d:${k * 70}ms"><i>${ico(i)}</i><b>${n}</b><span>${l}</span><em>${t}</em><small>${d}</small></a>`).join('')}</div></section>
   <section class="xgrid2">
     ${!O.items.length ? facCard(projects) : ''}<div class="pcard xnet" ${!O.items.length ? 'hidden' : ''}><div class="xh2"><h2>الإدارة الحية</h2><a class="small" href="#/tsd">لوحة الإدارة ‹</a></div>
       <p class="muted small">مدير الإدارة في المركز والأقسام حوله؛ الرقم في كل دائرة أعماله المفتوحة، والخطوط المتحركة إحالات تجري الآن بين الأقسام.</p>${netSvg(us, flows())}</div>

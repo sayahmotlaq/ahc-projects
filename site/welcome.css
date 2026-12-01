@@ -77,3 +77,4 @@ section{padding:70px 20px} section h2{font-size:clamp(22px,3.4vw,32px);color:var
 .ws-pil{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;text-align:start}
 .wstory .wcard{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)} .wstory .wcard b{color:#fff} .wstory .wcard p{color:#CFE3F1}
 @media (max-width:760px){.ws-stats{grid-template-columns:1fr 1fr} .ws-pil{grid-template-columns:1fr}}
+.ws-pil .wcard:last-child{grid-column:1/-1;background:linear-gradient(120deg,rgba(39,168,223,.22),rgba(255,255,255,.06));border-color:rgba(127,208,242,.45)}
