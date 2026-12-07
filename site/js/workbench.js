@@ -103,7 +103,9 @@ const RULES = [
   ['start_date', 'المباشرة', s => ['execution', 'handover'].includes(s)],
   ['end_date', 'الانتهاء', s => ['execution', 'handover'].includes(s)]];
 const empty = v => v === null || v === undefined || v === '' || v === 0;
-export const missingOf = p => RULES.filter(([k, , when]) => when(p.stage) && empty(p[k]));
+export const isMulti = t => /جميع|عدة|مواقع|مستشفيات|\+| و(مدخل|مستشفى|الأمير|الامير)/.test(t || '');
+const lacks = (p, k) => k === 'facility_id' ? (empty(p.facility_id) && !isMulti(p.facility)) : empty(p[k]);
+export const missingOf = p => RULES.filter(([k, , when]) => when(p.stage) && lacks(p, k));
 export const requiredOf = p => RULES.filter(([, , when]) => when(p.stage));
 export function qualityScore(projects) { let req = 0, ok = 0; projects.forEach(p => { const r = requiredOf(p); req += r.length; ok += r.length - missingOf(p).length; }); return req ? Math.round(ok / req * 100) : 100; }
 
@@ -126,20 +128,20 @@ export async function mountQuality(root, params) {
   const cell = (p, k) => {
     const need = RULES.find(r => r[0] === k)[2](p.stage), ed = mine(p) && canEdit(), v = p[k];
     if (!need) return '<td class="wb-na">—</td>';
-    const cls = empty(v) ? 'wb-miss-c' : 'wb-ok-c';
-    if (!ed) return `<td class="${cls}">${empty(v) ? 'ناقص' : esc(show(p, k))}</td>`;
-    if (!empty(v)) return `<td class="${cls}"><button type="button" class="wb-val" data-ed="${k}" title="تعديل">${esc(show(p, k))}</button></td>`;
+    const miss = lacks(p, k), cls = miss ? 'wb-miss-c' : 'wb-ok-c';
+    if (!ed) return `<td class="${cls}">${miss ? 'ناقص' : esc(show(p, k))}</td>`;
+    if (!miss) return `<td class="${cls}"><button type="button" class="wb-val" data-ed="${k}" title="تعديل">${esc(show(p, k))}</button></td>`;
     return `<td class="${cls}">${ctlOf(p, k)}</td>`;
   };
   const ctlOf = (p, k) => { const v = p[k]; let ctl;
-    if (k === 'facility_id') ctl = `<select data-k="${k}"><option value="">— اختر —</option>${B.facilities.map(f => `<option value="${f.id}" ${f.id === v ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>${!v && p.facility ? `<small class="muted">نصاً: ${esc(p.facility)}</small>` : ''}`;
+    if (k === 'facility_id') ctl = `<select data-k="${k}"><option value="">— اختر —</option><option value="multi" ${!v && isMulti(p.facility) ? 'selected' : ''}>عدة منشآت / جميع المرافق</option>${B.facilities.map(f => `<option value="${f.id}" ${f.id === v ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>${!v && p.facility ? `<small class="muted">نصاً: ${esc(p.facility)}</small>` : ''}`;
     else if (k === 'engineer_id') ctl = isAdmin() ? `<select data-k="${k}"><option value="">— اختر —</option>${B.eng.map(e => `<option value="${e.id}" ${e.id === v ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('')}</select>` : esc(p._eng);
     else if (k.endsWith('_date')) ctl = `<input type="date" data-k="${k}" value="${v || ''}">`;
     else if (k === 'budget' || k === 'contract_base') ctl = `<input data-k="${k}" inputmode="decimal" dir="ltr" value="${v ? Number(v).toLocaleString('en') : ''}" placeholder="بالريال">`;
     else ctl = `<input data-k="${k}" value="${esc(v || '')}" placeholder="اسم المقاول">`;
     return ctl;
   };
-  const show = (p, k) => k === 'facility_id' ? (B.facilities.find(f => f.id === p[k])?.name || '') : k === 'engineer_id' ? p._eng : k.endsWith('_date') ? dateAr(p[k]) : (k === 'budget' || k === 'contract_base') ? money(p[k]) : p[k];
+  const show = (p, k) => k === 'facility_id' ? (B.facilities.find(f => f.id === p[k])?.name || p.facility || '') : k === 'engineer_id' ? p._eng : k.endsWith('_date') ? dateAr(p[k]) : (k === 'budget' || k === 'contract_base') ? money(p[k]) : p[k];
   const rowQ = p => `<tr data-id="${p.id}"><td><a href="#/project/${p.id}/overview"><b>${esc(p.name)}</b></a><br><span class="muted small">${esc(p._eng)}</span></td><td>${stg(p.stage)}</td>${RULES.map(r => cell(p, r[0])).join('')}</tr>`;
   const bindQ = () => {
     $$('.wb-chip', root).forEach(b => b.onclick = () => { who = b.dataset.eng; draw(); });
@@ -150,7 +152,8 @@ export async function mountQuality(root, params) {
   const bindCtl = scope => {
     $$('.wb-grid [data-k]', scope).forEach(c => c.onchange = async () => {
       const tr = c.closest('tr'), id = tr.dataset.id, p = B.projects.find(x => x.id === id), k = c.dataset.k; let v = c.value.trim(), upd = {};
-      if (k === 'facility_id') { v = v ? +v : null; upd.facility_id = v; if (v) upd.facility = B.facilities.find(f => f.id === v)?.name || p.facility; }
+      if (k === 'facility_id' && v === 'multi') { upd.facility_id = null; upd.facility = isMulti(p.facility) ? p.facility : 'عدة منشآت'; }
+      else if (k === 'facility_id') { v = v ? +v : null; upd.facility_id = v; if (v) upd.facility = B.facilities.find(f => f.id === v)?.name || p.facility; }
       else if (k === 'engineer_id') { v = v || null; upd.engineer_id = v; upd.engineer_name = B.eng.find(e => e.id === v)?.full_name || p.engineer_name; }
       else if (k === 'budget') upd.budget = toNum(v);
       else if (k === 'contract_base') { const n = toNum(v); upd.contract_base = n; upd.contract_value = n === null ? null : n + Number(p.contract_extra || 0); }
@@ -159,7 +162,7 @@ export async function mountQuality(root, params) {
       const { error } = await sb.from('projects').update(upd).eq('id', id); td.classList.remove('wb-saving');
       if (error) return err(error);
       Object.assign(p, upd); if (upd.engineer_id !== undefined) p._eng = upd.engineer_name || '—';
-      td.classList.toggle('wb-miss-c', empty(p[k])); td.classList.toggle('wb-ok-c', !empty(p[k])); td.classList.add('wb-flash'); setTimeout(() => td.classList.remove('wb-flash'), 900);
+      td.classList.toggle('wb-miss-c', lacks(p, k)); td.classList.toggle('wb-ok-c', !lacks(p, k)); td.classList.add('wb-flash'); setTimeout(() => td.classList.remove('wb-flash'), 900);
       toast('حُفظ');
     });
   };
