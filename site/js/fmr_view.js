@@ -1,5 +1,5 @@
 // ===== عارض تقرير حالة الأنظمة الحرجة المشارك (بلا حساب) — جوال أولاً، بنفس لغة التقرير التنفيذي (share.css) =====
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '../vendor/supabase-2.120.0.js';
 import { RST, monthAr, daysSince } from './fm_report.js';
 const cfg = window.AHC_CONFIG || {};
 const sb = cfg.url ? createClient(cfg.url, cfg.anon, { auth: { persistSession: false } }) : null;

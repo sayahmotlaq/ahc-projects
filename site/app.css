@@ -1949,3 +1949,7 @@ html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 @keyframes spin{to{transform:rotate(360deg)}}
 .inst{text-align:center;font-size:14.5px;line-height:1.9}.inst img{width:72px;height:72px;border-radius:18px;box-shadow:var(--shadow2);margin:4px auto 10px;display:block}.inst ol{text-align:right;margin:8px auto 10px;padding-inline-start:22px;max-width:320px}
 @media screen and (max-width:900px){.tqk .tqk-new{display:none}.tqk{margin-inline:-16px;padding-inline:16px}}
+.ihint{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:125;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px 12px;box-shadow:0 14px 36px rgba(21,62,92,.22);animation:up .3s cubic-bezier(.2,.8,.2,1)}
+.ihint img{width:42px;height:42px;border-radius:11px;flex:none;box-shadow:0 2px 6px rgba(0,0,0,.12)}.ihint div{flex:1;min-width:0;line-height:1.35}.ihint b{display:block;font-size:14px}.ihint small{color:var(--grey);font-size:12px}
+.ihint .x{border:0;background:none;color:var(--faint);font-size:14px;width:28px;height:28px;cursor:pointer;flex:none}.ihint.out{opacity:0;transform:translateY(12px);transition:.25s}
+body.kb .ihint{display:none}

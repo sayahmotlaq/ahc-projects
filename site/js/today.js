@@ -1,5 +1,5 @@
 // ===== «يومي»: ملخص شخصي — ما حدث منذ آخر زيارة، المطلوب اليوم، هذا الأسبوع، ما أنجزته اليوم =====
-import { sb, isAdmin, canEdit, role, q, session, today, STAGES } from './api.js';
+import { sb, isAdmin, canEdit, role, q, session, today, STAGES, people } from './api.js';
 import { $, $$, esc, money, dateAr, ico } from './ui.js';
 import { loadDashData, FINISHED } from './projects.js';
 import { inboxItem, bindInbox, openProjectDrawer } from './quick.js';
@@ -21,14 +21,15 @@ export async function mountToday(root, params) {
   root.innerHTML = '<div class="loading"><div class="spin"></div>جارٍ تجهيز يومك…</div>';
   const me = session.user.id; const admin = isAdmin();
   const first = (session.profile?.full_name || '').trim().split(' ')[0] || '';
-  // آخر زيارة (تُحدَّث مرة لكل جلسة)
+  // آخر زيارة (تُحدَّث مرة لكل جلسة، دون انتظار)
   let lastSeen = session.profile?.last_seen || null;
-  if (!sessionStorage.getItem('ahc_seen_set')) { try { await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me); sessionStorage.setItem('ahc_seen_set', '1'); sessionStorage.setItem('ahc_prev_seen', lastSeen || ''); } catch (e) { } }
+  if (!sessionStorage.getItem('ahc_seen_set')) { try { sessionStorage.setItem('ahc_seen_set', '1'); sessionStorage.setItem('ahc_prev_seen', lastSeen || ''); } catch (e) { } sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me).then(() => { }, () => { }); }
   else lastSeen = sessionStorage.getItem('ahc_prev_seen') || lastSeen;
   const sinceIso = lastSeen || new Date(Date.now() - 864e5).toISOString();
-  const leavesCard = await import('./leaves.js').then(m => m.todayLeavesCard()).catch(() => '');
+  // كل مصادر الصفحة تُطلب معاً (لا تنتظر إحداها الأخرى)
+  const pLeaves = import('./leaves.js').then(m => m.todayLeavesCard()).catch(() => '');
   // أعمال الأقسام المسندة إليّ، وطلباتي المفتوحة (المحرّك التشغيلي)
-  const opsCard = await import('./ops.js').then(async o => { const O = await o.loadOps(); const me = session.user.id;
+  const pOps = import('./ops.js').then(async o => { const O = await o.loadOps(); const me = session.user.id;
     const mine = O.items.filter(i => o.isOpen(i) && i.assignee_id === me).sort((a, b) => o.isLate(b) - o.isLate(a) || a.priority.localeCompare(b.priority));
     const unitNew = session.profile?.unit ? O.items.filter(i => i.unit === session.profile.unit && i.status === 'new') : [];
     const asked = O.items.filter(i => o.isOpen(i) && (i.requester_id === me || i.created_by === me) && i.assignee_id !== me);
@@ -37,26 +38,26 @@ export async function mountToday(root, params) {
       ${unitNew.length ? `<p class="small m0"><b>${unitNew.length}</b> طلب جديد في قسمك لم يُستلم — <a href="#/dept/${session.profile.unit}/work?s=new">استلمها</a></p>` : ''}
       ${mine.length ? `<div class="olist mt8">${mine.slice(0, 5).map(i => o.itemRow(i)).join('')}</div>` : ''}
       ${asked.length ? `<h3 class="sub-h">طلبات رفعتها (${asked.length})</h3><div class="olist">${asked.slice(0, 3).map(i => o.itemRow(i)).join('')}</div>` : ''}</div>`; }).catch(() => '');
-  // ذُكرت في متابعات (@منشن) — غير المقروءة أولاً ثم آخر 5 مقروءة
-  const mentions = await q(sb.from('mentions').select('*').eq('user_id', me).order('id', { ascending: false }).limit(30)).catch(() => []);
-  const unseenM = mentions.filter(m => !m.seen_at), seenM = mentions.filter(m => m.seen_at).slice(0, 5);
-  let mprofs = []; const pname = id => mprofs.find(x => x.id === id)?.full_name || '';
-  const K_AR = { task: 'مهمة', request: 'طلب', challenge: 'تحدٍ', submittal: 'اعتماد', payment: 'مستخلص', change: 'أمر تغيير', treport: 'تقرير', leave: 'إجازة' };
-  const mentionRow = m => `<div class="mnr ${m.seen_at ? 'seen' : ''}" data-mn="${m.id}" data-k="${m.kind}" data-ref="${esc(m.ref_id)}"><span class="av">${esc((pname(m.by_user) || '؟').trim().split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join(''))}</span><div class="mt"><b>${esc(pname(m.by_user))}</b> ذكرك في ${K_AR[m.kind] || m.kind}${m.project_id ? ` — ${esc(D.projects.find(p => p.id === m.project_id)?.name || '')}` : ''}<small>${esc(m.excerpt)}</small></div><small class="muted">${dateAr(m.at)}</small></div>`;
-  let mentionsCard = '', myMentionsCard = '';
-  // الإشارات التي أرسلتها أنا: ماذا صار عليها (قُرئت؟ رُدّ عليها؟) حتى تُغلق
-  const sent = await q(sb.from('mentions').select('*').eq('by_user', me).is('closed_at', null).order('id', { ascending: false }).limit(40)).catch(() => []);
-  let sentReplies = [];
-  if (sent.length) { const refs = [...new Set(sent.map(m => m.ref_id))]; sentReplies = await q(sb.from('v_thread').select('kind,ref_id,by_user,at').in('ref_id', refs)).catch(() => []); }
-  if (mentions.length || sent.length) mprofs = await q(sb.from('profiles').select('id,full_name')).catch(() => []);
-  const replyOf = m => sentReplies.find(r => r.kind === m.kind && String(r.ref_id) === String(m.ref_id) && r.by_user === m.user_id && r.at > m.at);
-  const msgsCard = await import('./messages.js').then(m => m.todayMessagesCard(root, params?.get?.('msg'))).catch(e => { console.error(e); return ''; });
-  const [D, notes, allToday, meetings] = await Promise.all([
+  // ذُكرت في متابعات (@منشن)، والإشارات التي أرسلتها أنا: ماذا صار عليها (قُرئت؟ رُدّ عليها؟) حتى تُغلق
+  const pMentions = q(sb.from('mentions').select('*').eq('user_id', me).order('id', { ascending: false }).limit(30)).catch(() => []);
+  const pSent = q(sb.from('mentions').select('*').eq('by_user', me).is('closed_at', null).order('id', { ascending: false }).limit(40)).catch(() => [])
+    .then(async sent => [sent, sent.length ? await q(sb.from('v_thread').select('kind,ref_id,by_user,at').in('ref_id', [...new Set(sent.map(m => m.ref_id))])).catch(() => []) : []]);
+  const pPeople = people().catch(() => []);
+  const pMsgs = import('./messages.js').then(m => m.todayMessagesCard(root, params?.get?.('msg'))).catch(e => { console.error(e); return ''; });
+  const pMain = Promise.all([
     loadDashData(),
     q(sb.from('notifications').select('*').gte('created_at', sinceIso).order('id', { ascending: false }).limit(20)),
     q(sb.from('v_user_activity').select('*').gte('at', today() + 'T00:00:00').order('at', { ascending: false })),
     q(sb.from('tech_reports').select('id,title,project_id,next_meeting,projects(name)').gte('next_meeting', today()).lte('next_meeting', plus(7)).order('next_meeting')),
   ]);
+  const pFeed = pMain.then(([D]) => teamFeed(D, 12)).catch(e => { console.error(e); return ''; });
+  const [leavesCard, opsCard, mentions, [sent, sentReplies], allPeople, msgsCard, [D, notes, allToday, meetings], feedHtml] = await Promise.all([pLeaves, pOps, pMentions, pSent, pPeople, pMsgs, pMain, pFeed]);
+  const unseenM = mentions.filter(m => !m.seen_at), seenM = mentions.filter(m => m.seen_at).slice(0, 5);
+  const mprofs = allPeople; const pname = id => mprofs.find(x => x.id === id)?.full_name || '';
+  const K_AR = { task: 'مهمة', request: 'طلب', challenge: 'تحدٍ', submittal: 'اعتماد', payment: 'مستخلص', change: 'أمر تغيير', treport: 'تقرير', leave: 'إجازة' };
+  const mentionRow = m => `<div class="mnr ${m.seen_at ? 'seen' : ''}" data-mn="${m.id}" data-k="${m.kind}" data-ref="${esc(m.ref_id)}"><span class="av">${esc((pname(m.by_user) || '؟').trim().split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join(''))}</span><div class="mt"><b>${esc(pname(m.by_user))}</b> ذكرك في ${K_AR[m.kind] || m.kind}${m.project_id ? ` — ${esc(D.projects.find(p => p.id === m.project_id)?.name || '')}` : ''}<small>${esc(m.excerpt)}</small></div><small class="muted">${dateAr(m.at)}</small></div>`;
+  let mentionsCard = '', myMentionsCard = '';
+  const replyOf = m => sentReplies.find(r => r.kind === m.kind && String(r.ref_id) === String(m.ref_id) && r.by_user === m.user_id && r.at > m.at);
   const mineToday = allToday.filter(a => a.user_id === me);
   // نبض الفريق اليوم (للإدارة): من فعل ماذا
   const pulse = admin ? Object.values(allToday.filter(a => a.user_id && a.user_id !== me).reduce((m, a) => { const u = m[a.user_id] || (m[a.user_id] = { id: a.user_id, n: 0, last: a }); u.n++; return m; }, {})).sort((a, b) => b.n - a.n) : [];
@@ -66,7 +67,7 @@ export async function mountToday(root, params) {
   mentionsCard = mentions.length ? `<div class="pcard mentions"><h2>ذُكرت في متابعات <span class="badge ${unseenM.length ? 'bad' : 'skel'}">${unseenM.length || mentions.length}</span></h2>${unseenM.map(mentionRow).join('')}${seenM.length ? `<details class="mnseen"><summary class="muted small">المقروءة (${seenM.length})</summary>${seenM.map(mentionRow).join('')}</details>` : ''}</div>` : '';
   const now = new Date(); const h = now.getHours(); const dow = now.getDay(); // 0 أحد … 4 خميس
   const closing = h >= 15;
-  const profs = admin ? await q(sb.from('profiles').select('id,full_name')) : []; const pn = id => profs.find(x => x.id === id)?.full_name || '';
+  const profs = admin ? allPeople : []; const pn = id => profs.find(x => x.id === id)?.full_name || '';
   const initials = n => (n || '؟').trim().split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('');
   const pulseHtml = admin ? `<div class="pcard pulse"><h2>نبض الفريق اليوم <span class="badge ${pulse.length ? 'full' : 'skel'}">${pulse.length}</span><a class="small" href="#/performance">الأداء</a></h2>${pulse.length ? `<div class="pstrip">${pulse.map(u => { const nm = pn(u.id) || u.last.user_name || ''; return `<a class="pp" href="${esc(u.last.link || '#/performance')}" title="${esc(u.last.title || '')}"><span class="av">${esc(initials(nm))}</span><b>${esc(nm.split(' ').slice(0, 2).join(' ') || '—')}</b><small>${u.n} ${u.n === 1 ? 'إجراء' : u.n === 2 ? 'إجراءان' : 'إجراءات'} · ${esc((u.last.title || '').slice(0, 42))}</small></a>`; }).join('')}</div>` : `<p class="muted small m0">لم يسجّل أحد من الفريق نشاطاً بعد اليوم${h < 10 ? ' — ما زال الوقت مبكراً' : ''}.</p>`}</div>` : '';
   const seed = dayOfYear();
@@ -85,7 +86,6 @@ export async function mountToday(root, params) {
   const nDone = mineToday.length, nTodo = todayItems.length + dueToday.filter(t => !todayItems.some(i => i.link.includes(t.project_id) && i.ic === 'check')).length;
   const lead = closing ? (nDone ? `أنجزت اليوم ${acts(nDone)} موثقة باسمك${nTodo ? `، وبقي ${acts(nTodo)} لغدٍ` : '، ولم يبقَ عليك شيء معلق'}.` : `لم يُسجَّل لك إجراء اليوم${nTodo ? `، وينتظرك ${acts(nTodo)}` : ''}.`) : (nTodo ? `عليك اليوم ${acts(nTodo)}${nDone ? `، وأنجزت حتى الآن ${acts(nDone)}` : ''}.` : (nDone ? `أنجزت حتى الآن ${acts(nDone)}، ولا شيء معلق عليك.` : 'لا شيء معلق عليك الآن.'));
   // حركة الفريق: آخر التعليقات والمتابعات للجميع كسلسلة واحدة
-  const feedHtml = await teamFeed(D, 12).catch(e => { console.error(e); return ''; });
   root.innerHTML = `<div class="today">
     <div class="hero ${closing ? 'hero-pm' : 'hero-am'}"><div><div class="muted small">${now.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div><h1>${esc(greet)}</h1><p>${esc(lead)}</p></div><div class="btnrow">${canEdit() ? `<a class="btn" href="#/treport/new">${ico('file')} تقرير فني</a>` : ''}<a class="btn primary" href="#/dashboard">${ico('dash')} لوحة المؤشرات</a></div></div>
     <nav class="tqk"><button class="tqk-new" id="tqNew">＋ إنشاء جديد</button><a href="#/projects">${ico('folder')} المشاريع</a><a href="#/work">${ico('check')} المهام والطلبات</a><a href="#/records">${ico('doc')} المستندات والاعتمادات</a><a href="#/studies">${ico('ruler')} الدراسات</a><a href="#/library">${ico('book')} المكتبة الفنية</a></nav>
@@ -124,7 +124,7 @@ let feedProfiles = [];
 async function teamFeed(D, limit = FEED_N, offset = 0) {
   const rows = await q(sb.from('v_thread').select('*').order('at', { ascending: false }).range(offset, offset + limit - 1));
   if (!rows.length) return offset ? '' : `<div class="pcard feed"><h2>حركة الفريق <span class="badge skel">0</span></h2><p class="muted small m0">لا تعليقات بعد. كل متابعة يكتبها أي زميل على مهمة أو طلب أو تقرير تظهر هنا للجميع.</p></div>`;
-  if (!feedProfiles.length) feedProfiles = await q(sb.from('profiles').select('id,full_name')).catch(() => []);
+  if (!feedProfiles.length) feedProfiles = await people().catch(() => []);
   const pn = id => feedProfiles.find(x => x.id === id)?.full_name || '—';
   // عناوين العناصر دفعة واحدة لكل نوع
   const titles = {};

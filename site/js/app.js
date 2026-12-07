@@ -86,7 +86,7 @@ function shell(inner) {
   let openMore = false; try { openMore = localStorage.getItem('ahc_more') === '1'; } catch (e) { }
   const mini = (() => { try { return localStorage.getItem('ahc_mini') === '1'; } catch (e) { return false; } })();
   app.innerHTML = `<div class="app2 ${mini ? 'mini' : ''}" id="app2">
-    <aside class="side"><a class="brand" href="#/${home()}"><img src="assets/logo.png" alt=""><div><b>إدارة الخدمات الفنية</b><small>تجمع الأحساء الصحي</small></div></a>
+    <aside class="side"><a class="brand" href="#/${home()}"><img src="assets/logo-sm.png" alt="" width="96" height="34"><div><b>إدارة الخدمات الفنية</b><small>تجمع الأحساء الصحي</small></div></a>
       <nav class="snav">${links()}</nav>
       <button class="fold" id="fold" title="طيّ القائمة">${ico('fold')}</button></aside>
     <div class="mainwrap">
@@ -342,6 +342,19 @@ async function boot() {
   await loadSession();
   if (!session.user) return authScreen('login');
   shell(''); route();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  setTimeout(installHint, 3500);
+}
+// تنبيه التثبيت: مرة لكل 30 يوماً لمن يفتح المنصة من متصفح الجوال دون تثبيتها
+function installHint() {
+  if (standalone || !isTouch.matches || !session.user || document.querySelector('.ihint')) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
+  if (!ios && !instEvt) return;
+  try { if (Date.now() - Number(localStorage.getItem('ahc_ihint') || 0) < 30 * 864e5) return; } catch (e) { }
+  const b = document.createElement('div'); b.className = 'ihint'; b.innerHTML = `<img src="assets/icon-192.png" alt=""><div><b>ثبّت المنصة على جوالك</b><small>تفتح من أيقونتها بشاشة كاملة دون شريط المتصفح، وأسرع.</small></div><button type="button" class="btn primary sm" data-i>${ios ? 'كيف؟' : 'تثبيت'}</button><button type="button" class="x" data-x aria-label="إغلاق">✕</button>`;
+  const done = () => { try { localStorage.setItem('ahc_ihint', String(Date.now())); } catch (e) { } b.classList.add('out'); setTimeout(() => b.remove(), 250); };
+  b.querySelector('[data-i]').onclick = () => { done(); installApp(); }; b.querySelector('[data-x]').onclick = done;
+  document.body.appendChild(b);
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { loadSession().then(newPasswordScreen); } });
 document.addEventListener('DOMContentLoaded', () => { if (!window.AHC_CONFIG?.url) { app.innerHTML = '<div class="auth"><div class="authbox"><h1>الإعداد غير مكتمل</h1><p>لم تُضبط بيانات الاتصال بقاعدة البيانات.</p></div></div>'; return; } boot(); });

@@ -24,8 +24,9 @@ const stageBadge = k => { const s = stageOf(k); return `<span class="stage" styl
 // ---------- لوحة المؤشرات
 export async function loadDashData() {
   const me = session.user.id; const admin = isAdmin(); const fin = role() === 'finance';
-  const [projects] = await Promise.all([q(sb.from('projects').select('id,name,ref,facility,stage,priority,budget,contract_value,paid_amount,progress_actual,progress_planned,end_date,updated_at,engineer_id,engineer_name,status_note,category,archived,facility_id,lat,lng').eq('archived', false)), loadProfiles()]);
-  const [chs, tasks, reqs, act, pays, subs, docsExp, trs, ups] = await Promise.all([
+  // كل مصادر اللوحة تُطلب معاً في دفعة واحدة
+  const alertW0 = (() => { const d = new Date(); d.setDate(d.getDate() + (Number(SETTINGS.warranty_alert_days) || 60)); return d.toISOString().slice(0, 10); })();
+  const [projects, , chs, tasks, reqs, act, pays, subs, docsExp, trs, ups, D_changes, D_warr0] = await Promise.all([q(sb.from('projects').select('id,name,ref,facility,stage,priority,budget,contract_value,paid_amount,progress_actual,progress_planned,end_date,updated_at,engineer_id,engineer_name,status_note,category,archived,facility_id,lat,lng').eq('archived', false)), loadProfiles(),
     q(sb.from('challenges').select('id,project_id,title,severity,likelihood,score,status,owner,due_date,created_at,projects(name,engineer_id)').neq('status', 'مغلق').order('score', { ascending: false })),
     q(sb.from('tasks').select('id,project_id,title,status,due_date,assignee_id,assignee_name,priority,created_at,challenge_id,projects(name)').in('status', ['open', 'in_progress']).order('due_date', { ascending: true, nullsFirst: false })),
     q(sb.from('requests').select('id,project_id,title,kind,status,priority,created_by,created_at,projects(name)').in('status', ['new', 'in_review']).order('id', { ascending: false })),
@@ -35,6 +36,8 @@ export async function loadDashData() {
     q(sb.from('documents').select('id,project_id,category,title,expiry_date,projects(name)').in('category', ['bank_guarantee', 'insurance']).order('expiry_date')),
     q(sb.from('tech_reports').select('id,project_id,kind,title,report_date,created_by,published_at,projects(name)').eq('status', 'published').order('id', { ascending: false })),
     q(sb.from('project_updates').select('id,project_id,kind,body,happened_on,created_by,projects(name)').order('happened_on', { ascending: false }).limit(6)),
+    admin ? q(sb.from('change_orders').select('id,project_id,no,title,amount,days,requested_on,projects(name)').eq('status', 'submitted')) : Promise.resolve([]),
+    q(sb.from('projects').select('id,name,warranty_end,engineer_id').in('stage', ['handover', 'warranty']).not('warranty_end', 'is', null).lte('warranty_end', alertW0)),
   ]);
   const active = projects.filter(p => !['closed', 'cancelled'].includes(p.stage));
   const exec = projects.filter(p => p.stage === 'execution');
@@ -52,8 +55,7 @@ export async function loadDashData() {
   const ago = d => { if (!d) return ''; const m = Math.floor((Date.now() - new Date(d)) / 864e5); return m <= 0 ? 'اليوم' : m === 1 ? 'أمس' : `منذ ${m} يوم`; };
   // ---- صندوق الإجراءات: ما ينتظر المستخدم الحالي تحديداً
   const alertW = (() => { const d = new Date(); d.setDate(d.getDate() + (Number(SETTINGS.warranty_alert_days) || 60)); return d.toISOString().slice(0, 10); })();
-  const D_changes = admin ? await q(sb.from('change_orders').select('id,project_id,no,title,amount,days,requested_on,projects(name)').eq('status', 'submitted')) : [];
-  const D_warr = (await q(sb.from('projects').select('id,name,warranty_end,engineer_id').in('stage', ['handover', 'warranty']).not('warranty_end', 'is', null).lte('warranty_end', alertW))).filter(p => admin || p.engineer_id === me);
+  const D_warr = D_warr0.filter(p => admin || p.engineer_id === me);
   const inbox = [];
   const push = (cls, ic, title, sub, link, age, act, bad, qd) => inbox.push({ cls, ic, title, sub, link, age, act, bad, q: qd || null });
   if (admin) {

@@ -1,5 +1,5 @@
 // ===== عارض التقرير التنفيذي المشارك (بلا حساب) — طبقتان: ملخص تنفيذي ثم تفاصيل عند الطلب =====
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '../vendor/supabase-2.120.0.js';
 const cfg = window.AHC_CONFIG || {};
 const sb = createClient(cfg.url, cfg.anon, { auth: { persistSession: false } });
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];

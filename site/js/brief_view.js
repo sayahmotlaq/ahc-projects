@@ -1,5 +1,5 @@
 // ===== عارض العرض التنفيذي (بلا حساب): بنود حيّة من المنصة + تفاصيل عند الطلب + ملاحظات للقسم + تنزيل PowerPoint =====
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '../vendor/supabase-2.120.0.js';
 import { B_KIND, itemState, briefStats, daysLeft, buildBriefPptx, dAr, dShort, PROC, FIN, laneAr, laneHex } from './brief_lib.js';
 const cfg = window.AHC_CONFIG || {};
 const sb = createClient(cfg.url, cfg.anon, { auth: { persistSession: false } });

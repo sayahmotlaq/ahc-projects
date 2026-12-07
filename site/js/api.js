@@ -1,8 +1,30 @@
 // ===== طبقة البيانات — Supabase =====
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '../vendor/supabase-2.120.0.js';
 
 const cfg = window.AHC_CONFIG || {};
-export const sb = createClient(cfg.url, cfg.anon, { auth: { persistSession: true, autoRefreshToken: true } });
+// ذاكرة مؤقتة لقراءات الجداول المرجعية (الأسماء، المنشآت، الحوكمة، الإعدادات…): طلب واحد يُشارك بين الصفحات لدقائق،
+// وأي كتابة على الجدول نفسه تُسقط ذاكرته فوراً. القراءات المتزامنة للرابط نفسه تُدمج في طلب واحد.
+const RC_TTL = { profiles: 3e5, settings: 6e5, facilities: 18e5, fac_locations: 6e5, ops_kinds: 18e5, gov_units: 18e5, gov_handoffs: 18e5, gov_rules: 18e5, gov_activities: 18e5, gov_processes: 18e5, gov_router: 18e5, gov_faq: 18e5, gov_frame: 18e5, standards: 18e5, materials: 18e5, std_links: 18e5, services: 18e5, ls_items: 6e5, handover_reqs: 6e5, manual_templates: 6e5, departments: 18e5, units: 18e5 };
+const RC = new Map(); const NB = [101, 204, 205, 304]; const mk = r => new Response(NB.includes(r.status) ? null : r.body, { status: r.status, statusText: r.statusText, headers: r.headers });
+export const clearCache = t => { for (const k of [...RC.keys()]) if (!t || k.startsWith(t + '|')) RC.delete(k); };
+async function cachedFetch(input, init = {}) {
+  const url = typeof input === 'string' ? input : input.url, method = (init.method || (typeof input === 'string' ? 'GET' : input.method) || 'GET').toUpperCase();
+  const m = url.match(/\/rest\/v1\/([a-z_0-9]+)(\?|$)/); const t = m && m[1];
+  if (!t) return fetch(input, init);
+  if (method !== 'GET' && method !== 'HEAD') { clearCache(t); if (t === 'profiles' || t === 'facilities') clearCache('v_'); return fetch(input, init); }
+  const ttl = RC_TTL[t]; if (!ttl) return fetch(input, init);
+  const h = init.headers; const auth = (h && (h.get ? h.get('Authorization') : h.Authorization || h.authorization)) || '';
+  const key = t + '|' + auth.slice(-24) + '|' + url; const hit = RC.get(key);
+  if (hit && Date.now() - hit.at < ttl) return mk(await hit.p);
+  const p = fetch(input, init).then(async res => ({ ok: res.ok, status: res.status, statusText: res.statusText, headers: [...res.headers.entries()], body: await res.text() }));
+  RC.set(key, { at: Date.now(), p }); let r;
+  try { r = await p; } catch (e) { RC.delete(key); throw e; }
+  if (!r.ok) RC.delete(key);
+  return mk(r);
+}
+export const sb = createClient(cfg.url, cfg.anon, { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: cachedFetch } });
+// أسماء المستخدمين (مخزّنة): لعرض الأسماء في البطاقات والسجلات
+export const people = () => q(sb.from('profiles').select('id,full_name'));
 
 export const STAGES = [
   { key: 'request',   ar: 'طلب / فكرة',        color: '#8A8A8A' },
@@ -31,9 +53,9 @@ export async function loadSession() {
   session.user = data.session?.user || null;
   session.profile = null;
   if (session.user) {
-    const { data: p } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+    const [{ data: p }, stR] = await Promise.all([sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle(), sb.from('settings').select('key,value').in('key', ['org', 'stale_days', 'submittal_sla_days', 'warranty_alert_days', 'doc_expiry_alert_days', 'perf_leaderboard']).then(r => r, () => ({}))]);
     session.profile = p;
-    try { const { data: st } = await sb.from('settings').select('key,value').in('key', ['org', 'stale_days', 'submittal_sla_days', 'warranty_alert_days', 'doc_expiry_alert_days', 'perf_leaderboard']); (st || []).forEach(r => { if (r.value !== null && r.value !== undefined) SETTINGS[r.key] = r.key === 'org' ? { ...SETTINGS.org, ...r.value } : r.value; }); } catch (e) { }
+    try { const st = stR?.data; (st || []).forEach(r => { if (r.value !== null && r.value !== undefined) SETTINGS[r.key] = r.key === 'org' ? { ...SETTINGS.org, ...r.value } : r.value; }); } catch (e) { }
   }
   return session;
 }

@@ -1,5 +1,5 @@
 // ===== صفحة الدعوة الشخصية (w.html?i=<رمز>): ترحيب باسم المدعو، الفيديو التعريفي، تفعيل الحساب فوراً، وطلب جولة تعريفية =====
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '../vendor/supabase-2.120.0.js';
 const cfg = window.AHC_CONFIG || {};
 const sb = createClient(cfg.url, cfg.anon, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = (s, r = document) => r.querySelector(s);
