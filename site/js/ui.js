@@ -21,7 +21,12 @@ export function modal(html, { title = '', wide = false, onOpen } = {}) {
     const wrap = document.createElement('div'); wrap.className = 'mwrap';
     wrap.innerHTML = `<div class="modal ${wide ? 'wide' : ''}"><div class="mhead"><h3>${esc(title)}</h3><button class="x" data-x>✕</button></div><div class="mbody">${html}</div></div>`;
     document.body.appendChild(wrap);
-    let done = false; const close = v => { if (done) return; done = true; resolve(v); if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return wrap.remove(); wrap.classList.add('closing'); setTimeout(() => wrap.remove(), 150); };
+    // على الجوال: زر الرجوع في الجهاز يغلق النافذة بدل مغادرة الصفحة
+    const hid = 'm' + Date.now() + Math.random(), useHist = !!window.matchMedia && matchMedia('(max-width:900px)').matches;
+    const onPop = () => { if (history.state?.ahcModal !== hid) close(null, true); };
+    if (useHist) { history.pushState({ ahcModal: hid }, ''); addEventListener('popstate', onPop); }
+    let done = false; const close = (v, fromPop) => { if (done) return; done = true; resolve(v); if (useHist) { removeEventListener('popstate', onPop); if (!fromPop && history.state?.ahcModal === hid) history.back(); }
+      if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return wrap.remove(); wrap.classList.add('closing'); setTimeout(() => wrap.remove(), 150); };
     wrap.addEventListener('click', e => { if (e.target === wrap || e.target.hasAttribute('data-x')) close(null); });
     wrap.close = close; onOpen && onOpen(wrap, close);
   });
@@ -106,7 +111,7 @@ export const ICONS = {
   money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
   hand: '<path d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V12M16 9a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L3.5 14a1.5 1.5 0 0 1 2.5-1.6L7 14"/>',
   okc: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', clip: '<path d="m16 7-7.5 7.5a2.1 2.1 0 0 0 3 3L19 10a4.2 4.2 0 0 0-6-6L5.5 11.5a6.4 6.4 0 0 0 9 9L20 15"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>', phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>', clip: '<path d="m16 7-7.5 7.5a2.1 2.1 0 0 0 3 3L19 10a4.2 4.2 0 0 0-6-6L5.5 11.5a6.4 6.4 0 0 0 9 9L20 15"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-6-6-9 9"/>',
   print: '<path d="M6 9V3h12v6M6 18H4V9h16v9h-2M6 14h12v7H6z"/>', edit: '<path d="M4 20h4l11-11-4-4L4 16z"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };

@@ -26,9 +26,14 @@ const bottomFor = () => { const r = role(), u = session.profile?.unit;
   if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['tsd', 'الإدارة', 'dash'], ['more', 'المزيد', 'menu']];
   if (r === 'requester') return [['ops/mine', 'طلباتي', 'inbox'], ['ops/new', 'طلب جديد', 'plus'], ['settings', 'الإعدادات', 'cog'], ['more', 'المزيد', 'menu']];
   if (u === 'TRN' && OPS_ROLES.concat('head').includes(r)) return [['dept/TRN/fleet', 'الحركة', 'car'], ['dept/TRN/trips', 'السجل', 'clip2'], ['ops', 'البلاغات', 'inbox'], ['more', 'المزيد', 'menu']];
-  if (OPS_ROLES.includes(r)) return [[u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['ops', 'البلاغات', 'inbox'], ['fm', 'المتابعة', 'pulse'], ['more', 'المزيد', 'menu']];
-  if (['admin', 'engineer'].includes(r)) return [['today', 'يومي', 'sun'], ['myupdate', 'تحديثي', 'edit'], ['projects', 'المشاريع', 'folder'], ['work', 'المهام', 'check'], ['more', 'المزيد', 'menu']];
-  return [['today', 'يومي', 'sun'], ['ops', 'البلاغات', 'inbox'], ['projects', 'المشاريع', 'folder'], ['work', 'المهام', 'check'], ['more', 'المزيد', 'menu']]; };
+  if (OPS_ROLES.includes(r)) return [[u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['ops', 'البلاغات', 'inbox'], FAB, ['fm', 'المتابعة', 'pulse'], ['more', 'المزيد', 'menu']];
+  if (['admin', 'engineer'].includes(r)) return [['today', 'يومي', 'sun'], ['projects', 'المشاريع', 'folder'], FAB, ['myupdate', 'تحديثي', 'edit'], ['more', 'المزيد', 'menu']];
+  if (r === 'finance') return [['payments', 'المستخلصات', 'coins'], ['projects', 'المشاريع', 'folder'], ['today', 'يومي', 'sun'], ['more', 'المزيد', 'menu']];
+  return [['today', 'يومي', 'sun'], ['projects', 'المشاريع', 'folder'], FAB, ['work', 'المهام', 'check'], ['more', 'المزيد', 'menu']]; };
+const FAB = ['+', 'جديد', 'plus'];
+// زر الشريط السفلي: «＋» في المنتصف، و«المزيد» يفتح اللوحة، والبقية روابط
+const bItem = b => b[0] === '+' ? `<span class="bfab"><button type="button" class="fab" id="fabBtn" aria-label="إنشاء جديد">${ico('plus')}</button></span>`
+  : `<a href="${b[0] === 'more' ? '#' : '#/' + b[0]}" data-nav="${b[0]}" ${b[0] === 'more' ? 'id="moreBtn"' : ''}><i class="bi">${ico(b[2])}</i><span class="bl">${b[1]}</span><span class="cnt" data-cnt="${b[0] === 'more' ? 'more' : b[0]}"></span></a>`;
 
 // ---------- مساحة كل مستخدم بحسب منصبه
 const UNAME = c => (DEPTS.find(d => d[0] === c) || [])[1] || '';
@@ -74,6 +79,10 @@ function shell(inner) {
       + main.map(link).join('')
       + (unitSubs.length ? `<div class="sec">${P.unit === 'PRJ' && role() !== 'admin' ? 'عملي' : 'قسمي'} — ${esc(D ? D[1] : '')}</div><div class="nunit" style="--c:#${D ? D[2] : '27A8DF'}">${unitSubs.map(link).join('')}</div>` : '')
       + (more.length ? `<div class="nmore ${openMore ? 'open' : ''}"><button class="sec smore" data-more>المزيد <span>${more.length}</span>${ico('chev')}</button><div class="nsub">${more.map(link).join('')}</div></div>` : ''); };
+  const tiles = () => { const inBar = new Set(bottomFor().map(b => b[0])), seen = new Set();
+    const T = [...P.main, ['work', 'المهام والطلبات', 'check', 'read'], ['insights', 'مؤشرات المحفظة', 'chart', 'read'], ['report', 'التقارير', 'doc', 'read'], ['map', 'الخريطة', 'map', 'read'], ['library', 'المكتبة الفنية', 'book', 'any'], ['services', 'دليل الخدمات', 'book', 'any'], ['settings', 'الإعدادات', 'bell', 'any']]
+      .filter(n => n && allow(n[3]) && !inBar.has(n[0]) && !seen.has(n[0]) && seen.add(n[0])).slice(0, 8);
+    return T.length ? `<div class="shgrid">${T.map(n => `<a href="#/${n[0]}" data-nav="${n[0]}"><i>${icon(n[2])}</i><span>${n[1]}</span><span class="cnt" data-cnt="${n[0]}"></span></a>`).join('')}</div>` : ''; };
   let openMore = false; try { openMore = localStorage.getItem('ahc_more') === '1'; } catch (e) { }
   const mini = (() => { try { return localStorage.getItem('ahc_mini') === '1'; } catch (e) { return false; } })();
   app.innerHTML = `<div class="app2 ${mini ? 'mini' : ''}" id="app2">
@@ -81,12 +90,12 @@ function shell(inner) {
       <nav class="snav">${links()}</nav>
       <button class="fold" id="fold" title="طيّ القائمة">${ico('fold')}</button></aside>
     <div class="mainwrap">
-      <div class="topbar"><div class="gsearch" id="gsearch">${ico('search')}<span>ابحث عن صفحة أو مشروع أو قسم…</span><kbd>⌘K</kbd></div><span class="sp"></span><button class="btn primary newbtn" id="newBtn" title="إنشاء جديد من أي مكان (N)">＋ <span>جديد</span></button><span id="bellhost"></span>
+      <div class="topbar"><button type="button" class="tback" id="tback" aria-label="رجوع" hidden>${ico('back')}</button><div class="gsearch" id="gsearch">${ico('search')}<span>ابحث عن صفحة أو مشروع أو قسم…</span><kbd>⌘K</kbd></div><span class="sp"></span><button class="btn primary newbtn" id="newBtn" title="إنشاء جديد من أي مكان (N)">＋ <span>جديد</span></button><span id="bellhost"></span>
         <div class="user" id="userBtn" tabindex="0" role="button" aria-haspopup="menu"><div><b>${esc(p?.full_name || '')}</b><small>${esc(p?.title || ROLES[role()] || '')}</small></div><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div>
           <div class="umenu" id="umenu" role="menu"><div class="umh"><b>${esc(p?.full_name || '')}</b><small>${esc(P.label)}</small></div>${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(n => `<a href="#/${n[0]}" role="menuitem">${ico(n[2])}<span>${n[1]}</span></a>`).join('')}<a href="#" id="logout" role="menuitem">${ico('logout')}<span>خروج</span></a></div></div></div>
       <main id="main">${inner || ''}</main></div></div>
-    <nav class="bottom">${bottomFor().map(b => `<a href="${b[0] === 'more' ? '#' : '#/' + b[0]}" data-nav="${b[0]}" ${b[0] === 'more' ? 'id="moreBtn"' : ''}>${ico(b[2])}${b[1]}<span class="cnt" data-cnt="${b[0]}"></span></a>`).join('')}</nav>
-    <div class="sheet" id="sheet"><div class="sh">${links()}<div class="sec">الحساب</div>${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(link).join('')}<a href="#" id="logout2">${ico('logout')}<span>خروج</span></a></div></div>`;
+    <nav class="bottom" id="bnav" style="--n:${bottomFor().length}">${bottomFor().map(bItem).join('')}</nav>
+    <div class="sheet" id="sheet"><div class="sh"><div class="grip" data-grip></div><div class="shhead"><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div><div><b>${esc(p?.full_name || '')}</b><small>${esc(P.label)}${P.sub ? ' · ' + esc(P.sub) : ''}</small></div><button type="button" class="x" data-shx aria-label="إغلاق">✕</button></div>${tiles()}${links()}<div class="sec">الحساب</div>${standalone ? '' : `<a href="#" id="instApp">${ico('phone')}<span>ثبّت المنصة على جوالك</span></a>`}${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(link).join('')}<a href="#" id="logout2">${ico('logout')}<span>خروج</span></a></div></div>`;
   const out = async () => { await sb.auth.signOut(); location.hash = ''; boot(); };
   $('#newBtn').onclick = async () => (await import('./create.js')).openCreate();
   $('#logout').onclick = e => { e.preventDefault(); out(); }; $('#logout2').onclick = e => { e.preventDefault(); out(); };
@@ -94,8 +103,21 @@ function shell(inner) {
   document.addEventListener('click', e => { if (!e.target.closest('#userBtn')) ub.classList.remove('open'); });
   $$('[data-more]').forEach(b => b.onclick = e => { e.preventDefault(); const g = b.closest('.nmore'); const o = !g.classList.contains('open'); $$('.nmore').forEach(x => x.classList.toggle('open', o)); try { localStorage.setItem('ahc_more', o ? '1' : '0'); } catch (er) { } });
   $('#fold').onclick = () => { const a = $('#app2'); a.classList.toggle('mini'); try { localStorage.setItem('ahc_mini', a.classList.contains('mini') ? '1' : '0'); } catch (e) { } };
-  $('#moreBtn').onclick = e => { e.preventDefault(); $('#sheet').classList.toggle('show'); };
-  $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-tg]')) return; if (e.target === $('#sheet') || e.target.closest('a')) $('#sheet').classList.remove('show'); });
+  // لوحة «المزيد»: تُفتح بخطوة في السجل فيغلقها زر الرجوع، وروابطها تحل محل تلك الخطوة
+  const sheet = $('#sheet'), shOpen = () => { if (sheet.classList.contains('show')) return; sheet.classList.add('show'); if (isTouch.matches) history.pushState({ ahcSheet: 1 }, ''); };
+  const shClose = (nav) => { if (!sheet.classList.contains('show')) return; sheet.classList.remove('show'); if (history.state?.ahcSheet) { if (nav) { history.replaceState(null, '', nav); dispatchEvent(new HashChangeEvent('hashchange')); } else history.back(); } else if (nav) location.hash = nav; };
+  addEventListener('popstate', () => { if (!history.state?.ahcSheet) sheet.classList.remove('show'); });
+  $('#moreBtn').onclick = e => { e.preventDefault(); sheet.classList.contains('show') ? shClose() : shOpen(); };
+  sheet.addEventListener('click', e => { if (e.target.closest('[data-tg]')) return; const a = e.target.closest('a[href^="#"]');
+    if (a && a.getAttribute('href') !== '#') { e.preventDefault(); shClose(a.getAttribute('href')); return; }
+    if (e.target === sheet || a || e.target.closest('[data-shx]')) shClose(); });
+  // إزالة تكرار الروابط بين شبكة الاختصارات والقائمة في اللوحة
+  { const tk = new Set($$('.shgrid a').map(a => a.dataset.nav)); $$('.sheet .sh > a[data-nav]').forEach(a => { if (tk.has(a.dataset.nav)) a.remove(); }); }
+  const fab = $('#fabBtn'); if (fab) fab.onclick = async () => { try { navigator.vibrate?.(8); } catch (e) { } (await import('./create.js')).openCreate(); };
+  const ia = $('#instApp'); if (ia) ia.onclick = e => { e.preventDefault(); e.stopPropagation(); installApp(); };
+  $('#tback').onclick = () => { if (navDepth > 0) history.back(); else location.hash = '#/' + home(); };
+  // النقر على تبويب الشريط السفلي النشط يعيد الصفحة إلى أعلاها
+  $$('#bnav a[data-nav]').forEach(a => a.addEventListener('click', e => { if (a.classList.contains('on') && a.id !== 'moreBtn') { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); } }));
   // فتح وإغلاق صفحات القسم في القائمة دون الانتقال
   document.querySelectorAll('[data-tg]').forEach(t => t.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); const c = t.dataset.tg;
     $$(`.ngrp[data-grp="${c}"]`).forEach(g => g.classList.toggle('open')); const isOpen = $(`.snav .ngrp[data-grp="${c}"]`)?.classList.contains('open');
@@ -210,7 +232,7 @@ async function route() {
   if (!canRead() && !allow(ROUTE_ACCESS[top] || 'read')) { location.hash = '#/' + home(); return; }
   const [path, query] = h.split('?'); const params = new URLSearchParams(query || '');
   const parts = path.split('/'); const main = $('#main'); if (!main) shell('');
-  const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0]); watch(m);
+  trackDepth(parts); const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0]); watch(m);
   const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept', 'exec', 'units'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); }
   try {
     if (HUBR[parts[0]]) { const H = await import('./hub.js'); const hub = HUBR[parts[0]]; await H.mountHub(m, hub, parts[0] === hub ? (params.get('t') || '') : parts[0], params); }
@@ -261,6 +283,53 @@ async function route() {
   } catch (e) { err(e); m.innerHTML = `<div class="empty-boq">تعذّر التحميل: ${esc(e.message || e)}</div>`; }
 }
 window.addEventListener('hashchange', route);
+// ===== سلوك تطبيق الجوال: الرجوع، لوحة المفاتيح، ظل الشريط العلوي، السحب لإغلاق اللوحات، طيّ التصفية
+let navDepth = -1, lastHash = '';
+function trackDepth(parts) {
+  const roots = new Set([...bottomFor().map(b => b[0]), home()]), key = parts.join('/') || home();
+  if (location.hash !== lastHash) { navDepth = roots.has(key) || roots.has(parts[0]) && parts.length === 1 ? 0 : navDepth + 1; lastHash = location.hash; }
+  const b = $('#tback'); if (b) b.hidden = navDepth <= 0 && (roots.has(key) || roots.has(parts[0]));
+  document.body.classList.toggle('has-back', !!b && !b.hidden);
+}
+const isTouch = matchMedia('(max-width:900px)');
+document.addEventListener('focusin', e => { if (isTouch.matches && e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select,[contenteditable]')) document.body.classList.add('kb'); });
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches?.('input,textarea,select,[contenteditable]')) document.body.classList.remove('kb'); }, 80));
+let scT = 0; addEventListener('scroll', () => { if (scT) return; scT = requestAnimationFrame(() => { scT = 0; document.body.classList.toggle('scrolled', scrollY > 6); }); }, { passive: true });
+// السحب للأسفل لإغلاق اللوحة السفلية أو النافذة (من المقبض أو رأس النافذة)
+(() => { let el = null, y0 = 0, dy = 0, t0 = 0;
+  document.addEventListener('touchstart', e => { if (!isTouch.matches) return; const h = e.target.closest('[data-grip],.shhead,.mhead'); if (!h || e.target.closest('button,a,input,select')) return; el = h.closest('.sh,.modal'); if (!el) return; y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); el.style.transition = 'none'; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (!el) return; dy = Math.max(0, e.touches[0].clientY - y0); el.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  document.addEventListener('touchend', () => { if (!el) return; const t = el, fast = dy > 40 && Date.now() - t0 < 250; el = null; t.style.transition = 'transform .2s ease';
+    if (dy > 110 || fast) { t.style.transform = 'translateY(100%)'; setTimeout(() => { t.style.transform = ''; t.style.transition = ''; if (t.classList.contains('sh')) $('#sheet')?.classList.remove('show'); else t.closest('.mwrap')?.close?.(null); }, 190); }
+    else { t.style.transform = ''; setTimeout(() => t.style.transition = '', 220); } });
+})();
+// تثبيت المنصة تطبيقاً على الجوال
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let instEvt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; });
+async function installApp() {
+  if (instEvt) { instEvt.prompt(); try { await instEvt.userChoice; } catch (e) { } instEvt = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  modal(`<div class="inst"><img src="assets/icon-192.png" alt=""><p>${ios ? 'افتح المنصة في <b>Safari</b> ثم:' : 'من قائمة المتصفح (⋮) اختر:'}</p><ol>${ios ? '<li>اضغط زر <b>المشاركة</b> أسفل الشاشة</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b></li><li>اضغط <b>«إضافة»</b></li>' : '<li><b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b></li><li>أكّد التثبيت</li>'}</ol><p class="muted small">تفتح المنصة بعدها من أيقونتها مثل أي تطبيق، بشاشة كاملة وإشعارات.</p></div>`, { title: 'ثبّت المنصة على جوالك' });
+}
+// السحب للتحديث في التطبيق المثبّت (لا يوجد زر تحديث في وضع التطبيق)
+if (standalone) { let y0 = null, d = 0; const ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = ico('refresh'); document.body.appendChild(ind);
+  document.addEventListener('touchstart', e => { y0 = scrollY <= 0 && !document.querySelector('.mwrap,.sheet.show') && !e.target.closest('.bottom,.topbar,input,textarea,select,.in-db,.lmap,.leaflet-container') ? e.touches[0].clientY : null; d = 0; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (y0 === null) return; d = Math.max(0, e.touches[0].clientY - y0); const k = Math.min(d, 110); ind.style.transform = `translateY(${k * .7}px) rotate(${k * 3}deg)`; ind.style.opacity = Math.min(1, k / 70); ind.classList.toggle('go', d > 80); }, { passive: true });
+  document.addEventListener('touchend', () => { if (y0 === null) return; y0 = null; if (d > 80) { ind.classList.add('spin'); const m = $('#main'); if (m) m._rkey = ''; Promise.resolve(route()).finally(() => setTimeout(() => { ind.classList.remove('spin', 'go'); ind.style.transform = ''; ind.style.opacity = 0; }, 300)); } else { ind.style.transform = ''; ind.style.opacity = 0; ind.classList.remove('go'); } d = 0; });
+}
+// التصفية على الجوال: البحث ظاهر، وبقية الحقول خلف زر «تصفية» يذكر عدد المفعّل منها
+const fOpen = {};
+function foldFilters() { if (!isTouch.matches) return;
+  $$('#main .filters').forEach(f => { if (f.dataset.fold) return; const ctl = [...f.children].filter(c => !c.classList.contains('ftg'));
+    const inputs = ctl.filter(c => c.matches('select,label,.chk,.fld') || c.querySelector?.('select,input[type=checkbox],input[type=date]'));
+    if (inputs.length < 3) return; f.dataset.fold = '1'; const key = location.hash.split('?')[0] + '|' + [...$$('#main .filters')].indexOf(f);
+    inputs.forEach(c => c.classList.add('fx'));
+    const n = () => inputs.reduce((a, c) => a + [...(c.matches('select') ? [c] : c.querySelectorAll('select'))].filter(s => s.selectedIndex > 0).length + [...(c.matches('input') ? [c] : c.querySelectorAll('input[type=checkbox]'))].filter(x => x.checked).length, 0);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ftg'; const lab = () => { const k = n(); b.innerHTML = `${ico('menu')}<span>تصفية</span>${k ? `<em>${k}</em>` : ''}`; }; lab();
+    b.onclick = () => { f.classList.toggle('fopen'); fOpen[key] = f.classList.contains('fopen'); };
+    if (fOpen[key]) f.classList.add('fopen'); f.appendChild(b); f.addEventListener('change', lab); });
+}
+let fT = null; new MutationObserver(() => { clearTimeout(fT); fT = setTimeout(foldFilters, 60); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 // شارات «المصدر»: كلما ظهرت خانة مصدر في الصفحة تُملأ بالمعايير والمواد المرتبطة بها
 let srcT = null; new MutationObserver(() => { clearTimeout(srcT); srcT = setTimeout(() => { if (document.querySelector('.srcslot[data-src]:not([data-done])')) import('./standards.js').then(m => m.decorate(document)).catch(() => { }); }, 120); }).observe(document.body, { childList: true, subtree: true });
 // مراقبة صدور نسخة جديدة من المنصة
