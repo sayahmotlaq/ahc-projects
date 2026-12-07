@@ -1948,3 +1948,4 @@ html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 .ptr svg{width:20px;height:20px}.ptr.go{color:#fff;background:var(--navy)}.ptr.spin svg{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .inst{text-align:center;font-size:14.5px;line-height:1.9}.inst img{width:72px;height:72px;border-radius:18px;box-shadow:var(--shadow2);margin:4px auto 10px;display:block}.inst ol{text-align:right;margin:8px auto 10px;padding-inline-start:22px;max-width:320px}
+@media screen and (max-width:900px){.tqk .tqk-new{display:none}.tqk{margin-inline:-16px;padding-inline:16px}}

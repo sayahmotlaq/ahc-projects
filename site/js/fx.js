@@ -48,7 +48,7 @@ function cardify(root) {
   qa(root, 'table.lst:not(.gantt):not(.nocard):not(.cards)').forEach(tb => {
     if (tb.closest('.rep, .rpage, .print')) return;
     const ths = [...(tb.tHead?.rows[0]?.cells || [])].map(th => th.textContent.trim()); if (!ths.length) return;
-    let ti = ths.findIndex(h => !SKIP_H.includes(h)); if (ti < 0) ti = 0; let si = -1; if (ths[ti] === 'المشروع' && ths.length > ti + 1 && !SKIP_H.includes(ths[ti + 1])) { si = ti; ti += 1; }
+    let ti = ths.findIndex(h => !SKIP_H.includes(h)); if (ti < 0) ti = 0; let si = -1; if (ths[ti] === 'المشروع' && ths.length > ti + 1 && /^(المهمة|التحدي|الطلب|العنوان|المستند|البند|التقرير|المستخلص|الاعتماد|المخطط|الموضوع|الوصف|أمر|الملاحظة|العمل|البلاغ)/.test(ths[ti + 1])) { si = ti; ti += 1; }
     tb.classList.add('cards');
     [...tb.tBodies].forEach(tbody => [...tbody.rows].forEach(tr => [...tr.cells].forEach((td, i) => {
       const h = ths[i] ?? ''; if (!td.hasAttribute('data-l')) td.setAttribute('data-l', h);
