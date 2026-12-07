@@ -1,0 +1,179 @@
+// ===== منضدة العمل: «تحديثي الأسبوعي» (تحديث كل المشاريع من شاشة واحدة) + «جودة البيانات» (إكمال الناقص بتحرير مباشر) =====
+import { sb, q, session, isAdmin, canEdit, today, stageOf } from './api.js';
+import { $, $$, esc, money, dateAr, toast, err, ico, parseMoney } from './ui.js';
+
+const ACTIVE = ['study', 'request', 'approval', 'tender', 'award', 'execution', 'handover', 'onhold'];
+const WEEK = 7 * 864e5;
+const days = d => d ? Math.floor((Date.now() - new Date(d)) / 864e5) : null;
+const mine = p => isAdmin() || p.engineer_id === session.user.id;
+const toNum = v => { const t = parseMoney(v); return t === '' ? null : Number(t); };
+
+async function base() {
+  const [projects, act, profiles, facilities] = await Promise.all([
+    q(sb.from('projects').select('id,name,ref,stage,facility,facility_id,engineer_id,engineer_name,contractor,budget,contract_base,contract_extra,contract_value,start_date,end_date,progress_planned,progress_actual,progress_mode,status_note,updated_at,archived').eq('archived', false)),
+    q(sb.from('v_project_activity').select('*')),
+    q(sb.from('profiles').select('id,full_name,role').order('full_name')),
+    q(sb.from('facilities').select('id,name').eq('active', true).order('sort').order('name'))]);
+  const A = {}; act.forEach(r => A[r.project_id] = r.last_activity);
+  const eng = profiles.filter(p => ['admin', 'engineer'].includes(p.role));
+  const pname = p => profiles.find(x => x.id === p.engineer_id)?.full_name || p.engineer_name || '—';
+  projects.forEach(p => { p._act = A[p.id] || p.updated_at; p._eng = pname(p); });
+  return { projects: projects.filter(p => ACTIVE.includes(p.stage)), eng, facilities };
+}
+const stg = s => { const x = stageOf(s); return `<span class="badge" style="background:${x.color}1f;color:${x.color}">${esc(x.ar)}</span>`; };
+const engChips = (list, cur) => isAdmin() ? `<div class="wb-chips"><button class="wb-chip ${!cur ? 'on' : ''}" data-eng="">الكل</button>${list.map(e => `<button class="wb-chip ${cur === e.id ? 'on' : ''}" data-eng="${e.id}">${esc(e.full_name)}</button>`).join('')}</div>` : '';
+
+// ================= تحديثي الأسبوعي =================
+export async function mountMyUpdate(root, params) {
+  if (!canEdit()) { root.innerHTML = '<div class="empty-boq">هذه الصفحة لمهندسي المشاريع</div>'; return; }
+  const B = await base();
+  let who = isAdmin() ? (params.get('e') || '') : session.user.id;
+  const draft = {};
+  const draw = () => {
+    const rows = B.projects.filter(p => ['execution', 'handover', 'award', 'onhold'].includes(p.stage) && (!who || p.engineer_id === who) && (isAdmin() || p.engineer_id === session.user.id))
+      .sort((a, b) => (a._act || '').localeCompare(b._act || ''));
+    const done = rows.filter(p => Date.now() - new Date(p._act) < WEEK).length;
+    const pct = rows.length ? Math.round(done / rows.length * 100) : 100;
+    root.innerHTML = `<div class="toolbar"><h1 class="pagetitle">${ico('edit')} تحديثي الأسبوعي</h1><span class="sp"></span><a class="btn" href="#/quality">${ico('check')} جودة البيانات</a></div>
+      <div class="wb-hero"><div><b>${done} من ${rows.length}</b><span>مشاريع محدّثة خلال آخر 7 أيام</span></div><div class="wb-ring" style="--p:${pct}"><span>${pct}%</span></div>
+      <p>حدّث نسبة الإنجاز والحالة واكتب سطراً عمّا تم، ثم «حفظ الكل». وإن لم يتغير شيء اضغط «لا تغيير» ليُحتسب المشروع محدّثاً.</p></div>
+      ${engChips(B.eng, who)}
+      ${rows.length ? `<div class="wb-list">${rows.map(row).join('')}</div>` : '<div class="empty-boq">لا توجد مشاريع تحت التنفيذ مسندة إليك</div>'}
+      <div class="wb-bar" id="wbBar" hidden><span id="wbN"></span><button class="btn" id="wbUndo">تراجع</button><button class="btn primary" id="wbSave">${ico('check')} حفظ الكل</button></div>`;
+    bind();
+  };
+  const row = p => {
+    const d = draft[p.id] || {}, sched = p.progress_mode === 'schedule';
+    const pa = d.progress_actual ?? Number(p.progress_actual || 0), pp = d.progress_planned ?? Number(p.progress_planned || 0);
+    const ago = days(p._act), fresh = ago !== null && ago < 7, late = p.end_date && p.end_date < today() && p.stage === 'execution';
+    return `<div class="wb-row ${Object.keys(d).length ? 'dirty' : ''}" data-id="${p.id}">
+      <div class="wb-h"><a href="#/project/${p.id}/overview"><b>${esc(p.name)}</b></a>${stg(p.stage)}
+        <span class="wb-ago ${fresh ? 'ok' : ago > 14 ? 'bad' : 'warn'}">${ico('clock')} ${ago === 0 ? 'محدّث اليوم' : 'آخر تحديث قبل ' + ago + ' يوم'}</span>
+        ${isAdmin() ? `<span class="muted small">${esc(p._eng)}</span>` : ''}${late ? `<span class="badge bad">تجاوز موعد الانتهاء ${dateAr(p.end_date)}</span>` : ''}</div>
+      <div class="wb-g">
+        <label class="wb-f"><span>الإنجاز الفعلي</span><div class="wb-rng"><input type="range" min="0" max="100" step="1" value="${pa}" data-k="progress_actual" ${sched ? 'disabled' : ''}><input type="number" inputmode="numeric" min="0" max="100" value="${pa}" data-k="progress_actual" ${sched ? 'disabled' : ''}><i>%</i></div></label>
+        <label class="wb-f"><span>المخطط</span><div class="wb-rng"><input type="range" min="0" max="100" step="1" value="${pp}" data-k="progress_planned" ${sched ? 'disabled' : ''}><input type="number" inputmode="numeric" min="0" max="100" value="${pp}" data-k="progress_planned" ${sched ? 'disabled' : ''}><i>%</i></div></label>
+        <label class="wb-f wb-s"><span>الحالة</span><div class="wb-seg">${[['', 'منتظم'], ['متأخر', 'متأخر'], ['متعثر', 'متعثر']].map(([v, t]) => `<button type="button" data-st="${v}" class="${(d.status_note ?? (p.status_note || '')) === v ? 'on' : ''}">${t}</button>`).join('')}</div></label>
+        <label class="wb-f wb-n"><span>ما تم هذا الأسبوع / الخطوة التالية</span><input type="text" data-k="note" value="${esc(d.note || '')}" placeholder="مثال: صب سقف الدور الأول، والأسبوع القادم أعمال البلوك"></label>
+        <button type="button" class="btn sm wb-same" ${fresh && !Object.keys(d).length ? 'disabled' : ''}>${ico('check')} لا تغيير</button>
+      </div>${sched ? '<div class="muted small">الإنجاز محسوب من الجدول الزمني — حدّثه من صفحة الجدول</div>' : ''}</div>`;
+  };
+  const refreshBar = () => { const n = Object.keys(draft).length; $('#wbBar').hidden = !n; if (n) $('#wbN').textContent = `${n} ${n === 1 ? 'مشروع معدّل' : 'مشاريع معدّلة'} لم تُحفظ`; };
+  const set = (id, k, v) => { const p = B.projects.find(x => x.id === id); const orig = k === 'note' ? '' : k === 'status_note' ? (p.status_note || '') : Number(p[k] || 0);
+    draft[id] = draft[id] || {}; if (v === orig) delete draft[id][k]; else draft[id][k] = v; if (!Object.keys(draft[id]).length) delete draft[id];
+    root.querySelector(`.wb-row[data-id="${id}"]`).classList.toggle('dirty', !!draft[id]); refreshBar(); };
+  const bind = () => {
+    $$('.wb-chip', root).forEach(b => b.onclick = () => { if (Object.keys(draft).length && !window.confirm('توجد تعديلات لم تُحفظ، هل تتجاهلها؟')) return; for (const k in draft) delete draft[k]; who = b.dataset.eng; history.replaceState(null, '', '#/myupdate' + (who ? '?e=' + who : '')); draw(); });
+    $$('.wb-row', root).forEach(r => { const id = r.dataset.id;
+      $$('input[data-k]', r).forEach(i => i.oninput = () => { const k = i.dataset.k; let v = k === 'note' ? i.value.trim() : Math.max(0, Math.min(100, Math.round(toNum(i.value) || 0)));
+        if (k !== 'note') $$(`input[data-k="${k}"]`, r).forEach(o => { if (o !== i) o.value = v; }); set(id, k, v); });
+      $$('[data-st]', r).forEach(b => b.onclick = () => { $$('[data-st]', r).forEach(x => x.classList.toggle('on', x === b)); set(id, 'status_note', b.dataset.st); });
+      $('.wb-same', r).onclick = async e => { e.target.disabled = true; try { await save({ [id]: { _same: true } }); } catch (x) { e.target.disabled = false; } };
+    });
+    if ($('#wbSave')) { $('#wbSave').onclick = () => save(draft); $('#wbUndo').onclick = () => { for (const k in draft) delete draft[k]; draw(); }; }
+  };
+  const save = async set => {
+    const ids = Object.keys(set); if (!ids.length) return; const btn = $('#wbSave'); if (btn) btn.disabled = true;
+    try {
+      for (const id of ids) { const d = set[id], p = B.projects.find(x => x.id === id), upd = {};
+        ['progress_actual', 'progress_planned'].forEach(k => { if (d[k] !== undefined) upd[k] = d[k]; });
+        if (d.status_note !== undefined) upd.status_note = d.status_note || null;
+        if (Object.keys(upd).length) { const { error } = await sb.from('projects').update(upd).eq('id', id); if (error) throw error; Object.assign(p, upd); }
+        const parts = []; if (d.note) parts.push(d.note);
+        if (upd.progress_actual !== undefined) parts.push(`الإنجاز الفعلي ${upd.progress_actual}%`);
+        if (upd.progress_planned !== undefined) parts.push(`المخطط ${upd.progress_planned}%`);
+        if (d.status_note !== undefined) parts.push(`الحالة: ${d.status_note || 'منتظم'}`);
+        const body = d._same ? 'تحديث أسبوعي: لا تغيير على حالة المشروع' : 'تحديث أسبوعي — ' + parts.join(' · ');
+        const { error } = await sb.from('project_updates').insert({ project_id: id, kind: 'note', body, happened_on: today(), created_by: session.user.id }); if (error) throw error;
+        p._act = new Date().toISOString(); delete draft[id]; }
+      toast(ids.length === 1 ? 'تم حفظ التحديث' : `تم حفظ ${ids.length} تحديثات`); draw();
+    } catch (e) { err(e); if (btn) btn.disabled = false; }
+  };
+  window.addEventListener('beforeunload', e => { if (Object.keys(draft).length && location.hash.startsWith('#/myupdate')) { e.preventDefault(); e.returnValue = ''; } });
+  draw();
+}
+
+// ================= جودة البيانات =================
+const RULES = [
+  ['facility_id', 'المنشأة', () => true],
+  ['engineer_id', 'مدير المشروع', () => true],
+  ['budget', 'الميزانية التقديرية', s => ['study', 'request', 'approval', 'tender', 'award'].includes(s)],
+  ['contractor', 'المقاول', s => ['award', 'execution', 'handover'].includes(s)],
+  ['contract_base', 'قيمة العقد', s => ['award', 'execution', 'handover'].includes(s)],
+  ['start_date', 'المباشرة', s => ['execution', 'handover'].includes(s)],
+  ['end_date', 'الانتهاء', s => ['execution', 'handover'].includes(s)]];
+const empty = v => v === null || v === undefined || v === '' || v === 0;
+export const missingOf = p => RULES.filter(([k, , when]) => when(p.stage) && empty(p[k]));
+export const requiredOf = p => RULES.filter(([, , when]) => when(p.stage));
+export function qualityScore(projects) { let req = 0, ok = 0; projects.forEach(p => { const r = requiredOf(p); req += r.length; ok += r.length - missingOf(p).length; }); return req ? Math.round(ok / req * 100) : 100; }
+
+export async function mountQuality(root, params) {
+  const B = await base();
+  let who = params.get('e') || (isAdmin() ? '' : session.user.id), onlyMissing = params.get('all') !== '1';
+  const draw = () => {
+    const pool = B.projects.filter(p => !who || p.engineer_id === who);
+    const rows = pool.filter(p => !onlyMissing || missingOf(p).length).sort((a, b) => missingOf(b).length - missingOf(a).length || a.name.localeCompare(b.name, 'ar'));
+    const sc = qualityScore(pool), miss = pool.reduce((a, p) => a + missingOf(p).length, 0);
+    const byField = RULES.map(([k, n]) => [n, pool.filter(p => missingOf(p).some(m => m[0] === k)).length]).filter(x => x[1]);
+    root.innerHTML = `<div class="toolbar"><h1 class="pagetitle">${ico('check')} جودة البيانات</h1><span class="sp"></span>${canEdit() ? `<a class="btn" href="#/myupdate">${ico('edit')} تحديثي الأسبوعي</a>` : ''}</div>
+      <div class="wb-hero"><div><b>${miss ? miss + ' حقلاً ناقصاً' : 'البيانات مكتملة'}</b><span>في ${pool.length} مشروعاً نشطاً — المؤشرات والتقارير تُبنى على هذه الحقول</span></div><div class="wb-ring" style="--p:${sc}"><span>${sc}%</span></div>
+      <div class="wb-miss">${byField.map(([n, c]) => `<span class="wb-mchip">${esc(n)} <b>${c}</b></span>`).join('')}</div></div>
+      ${engChips(B.eng, who)}
+      <div class="wb-tools"><label class="wb-tg"><input type="checkbox" id="qOnly" ${onlyMissing ? 'checked' : ''}> الناقص فقط</label><span class="muted small">اضغط على أي خانة حمراء وأدخل القيمة؛ يُحفظ تلقائياً عند الخروج من الخانة</span></div>
+      ${rows.length ? `<div class="pcard flat" style="overflow:auto"><table class="lst wb-grid"><thead><tr><th>المشروع</th><th>المرحلة</th>${RULES.map(r => `<th>${r[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(rowQ).join('')}</tbody></table></div>` : '<div class="empty-boq">لا توجد بيانات ناقصة 👌</div>'}`;
+    bindQ();
+  };
+  const cell = (p, k) => {
+    const need = RULES.find(r => r[0] === k)[2](p.stage), ed = mine(p) && canEdit(), v = p[k];
+    if (!need) return '<td class="wb-na">—</td>';
+    const cls = empty(v) ? 'wb-miss-c' : 'wb-ok-c';
+    if (!ed) return `<td class="${cls}">${empty(v) ? 'ناقص' : esc(show(p, k))}</td>`;
+    if (!empty(v)) return `<td class="${cls}"><button type="button" class="wb-val" data-ed="${k}" title="تعديل">${esc(show(p, k))}</button></td>`;
+    return `<td class="${cls}">${ctlOf(p, k)}</td>`;
+  };
+  const ctlOf = (p, k) => { const v = p[k]; let ctl;
+    if (k === 'facility_id') ctl = `<select data-k="${k}"><option value="">— اختر —</option>${B.facilities.map(f => `<option value="${f.id}" ${f.id === v ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>${!v && p.facility ? `<small class="muted">نصاً: ${esc(p.facility)}</small>` : ''}`;
+    else if (k === 'engineer_id') ctl = isAdmin() ? `<select data-k="${k}"><option value="">— اختر —</option>${B.eng.map(e => `<option value="${e.id}" ${e.id === v ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('')}</select>` : esc(p._eng);
+    else if (k.endsWith('_date')) ctl = `<input type="date" data-k="${k}" value="${v || ''}">`;
+    else if (k === 'budget' || k === 'contract_base') ctl = `<input data-k="${k}" inputmode="decimal" dir="ltr" value="${v ? Number(v).toLocaleString('en') : ''}" placeholder="بالريال">`;
+    else ctl = `<input data-k="${k}" value="${esc(v || '')}" placeholder="اسم المقاول">`;
+    return ctl;
+  };
+  const show = (p, k) => k === 'facility_id' ? (B.facilities.find(f => f.id === p[k])?.name || '') : k === 'engineer_id' ? p._eng : k.endsWith('_date') ? dateAr(p[k]) : (k === 'budget' || k === 'contract_base') ? money(p[k]) : p[k];
+  const rowQ = p => `<tr data-id="${p.id}"><td><a href="#/project/${p.id}/overview"><b>${esc(p.name)}</b></a><br><span class="muted small">${esc(p._eng)}</span></td><td>${stg(p.stage)}</td>${RULES.map(r => cell(p, r[0])).join('')}</tr>`;
+  const bindQ = () => {
+    $$('.wb-chip', root).forEach(b => b.onclick = () => { who = b.dataset.eng; draw(); });
+    $('#qOnly').onchange = e => { onlyMissing = e.target.checked; draw(); };
+    $$('.wb-val', root).forEach(btn => btn.onclick = () => { const td = btn.closest('td'), p = B.projects.find(x => x.id === td.closest('tr').dataset.id); td.innerHTML = ctlOf(p, btn.dataset.ed); bindCtl(td); const c = td.querySelector('[data-k]'); c && c.focus(); });
+    bindCtl(root);
+  };
+  const bindCtl = scope => {
+    $$('.wb-grid [data-k]', scope).forEach(c => c.onchange = async () => {
+      const tr = c.closest('tr'), id = tr.dataset.id, p = B.projects.find(x => x.id === id), k = c.dataset.k; let v = c.value.trim(), upd = {};
+      if (k === 'facility_id') { v = v ? +v : null; upd.facility_id = v; if (v) upd.facility = B.facilities.find(f => f.id === v)?.name || p.facility; }
+      else if (k === 'engineer_id') { v = v || null; upd.engineer_id = v; upd.engineer_name = B.eng.find(e => e.id === v)?.full_name || p.engineer_name; }
+      else if (k === 'budget') upd.budget = toNum(v);
+      else if (k === 'contract_base') { const n = toNum(v); upd.contract_base = n; upd.contract_value = n === null ? null : n + Number(p.contract_extra || 0); }
+      else upd[k] = v || null;
+      const td = c.closest('td'); td.classList.add('wb-saving');
+      const { error } = await sb.from('projects').update(upd).eq('id', id); td.classList.remove('wb-saving');
+      if (error) return err(error);
+      Object.assign(p, upd); if (upd.engineer_id !== undefined) p._eng = upd.engineer_name || '—';
+      td.classList.toggle('wb-miss-c', empty(p[k])); td.classList.toggle('wb-ok-c', !empty(p[k])); td.classList.add('wb-flash'); setTimeout(() => td.classList.remove('wb-flash'), 900);
+      toast('حُفظ');
+    });
+  };
+  draw();
+}
+
+// ================= شريط في لوحة المشاريع =================
+export async function dashStrip() {
+  try {
+    const B = await base(); const pool = B.projects.filter(p => isAdmin() || !canEdit() || p.engineer_id === session.user.id);
+    const ex = pool.filter(p => ['execution', 'handover', 'award', 'onhold'].includes(p.stage)); const fresh = ex.filter(p => Date.now() - new Date(p._act) < WEEK).length;
+    const sc = qualityScore(pool);
+    return `<div class="wb-strip">
+      <a href="#/myupdate" class="wb-sc"><div class="wb-ring sm" style="--p:${ex.length ? Math.round(fresh / ex.length * 100) : 100}"><span>${fresh}/${ex.length}</span></div><div><b>التحديث الأسبوعي</b><span>مشاريع تحت التنفيذ محدّثة خلال 7 أيام</span></div>${canEdit() ? '<em>حدّث الآن ←</em>' : ''}</a>
+      <a href="#/quality" class="wb-sc"><div class="wb-ring sm" style="--p:${sc}"><span>${sc}%</span></div><div><b>اكتمال البيانات</b><span>الحقول الأساسية للمشاريع النشطة</span></div><em>أكمل الناقص ←</em></a></div>`;
+  } catch (e) { return ''; }
+}

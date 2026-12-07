@@ -94,6 +94,7 @@ export async function mountDashboard(root) {
       <a class="kpi ${late.length ? 'bad' : ''}" href="#/projects?flag=late"><span>متأخرة / متعثرة</span><b>${late.length}</b><span>${stale.length} بلا تحديث منذ أسبوعين</span></a>
       <a class="kpi" href="#/payments"><span>قيمة المحفظة القائمة</span><b>${totalV >= 1e6 ? (totalV / 1e6).toFixed(1) : money(Math.round(totalV))}<small> ${totalV >= 1e6 ? 'مليون ' : ''}ر.س</small></b><span>صُرف ${totalV ? Math.round(paid / totalV * 100) : 0}% · قيد الاعتماد ${money(Math.round(pays.reduce((a, r) => a + Number(r.net_amount || 0), 0)))}</span></a>
     </div>
+    <div id="wbStrip"></div>
     <div class="two">
       <div class="pcard inbox"><h2>بانتظار إجراءك ${inbox.length ? `<span class="badge bad">${inbox.length}</span>` : ''}</h2>${inbox.length ? inbox.slice(0, 12).map((i, idx) => inboxItem(i, idx, ago)).join('') + (inbox.length > 12 ? `<p class="muted small" style="padding-top:8px">و${inbox.length - 12} إجراءات أخرى…</p>` : '') : '<div class="empty-boq">لا يوجد ما ينتظرك الآن</div>'}</div>
       <div class="stack">
@@ -109,6 +110,7 @@ export async function mountDashboard(root) {
       <div class="pcard"><h2>المحفظة حسب الفئة</h2><div style="overflow:auto"><table class="lst"><thead><tr><th>الفئة</th><th class="c">عدد</th><th class="c">قيمة العقود</th><th class="c">الصرف</th><th class="c">متأخرة</th></tr></thead><tbody>${['حكومي', 'شراء مباشر', 'شراكة مجتمعية'].map(cat => { const ps = active.filter(p => p.category === cat); const v = ps.reduce((a, p) => a + Number(p.contract_value || p.budget || 0), 0), pd = ps.reduce((a, p) => a + Number(p.paid_amount || 0), 0); return `<tr><td><b>${cat}</b></td><td class="c">${ps.length}</td><td class="c n">${money(Math.round(v))}</td><td class="c">${v ? Math.round(pd / v * 100) : 0}%</td><td class="c ${ps.filter(p => late.includes(p)).length ? 'bad' : ''}">${ps.filter(p => late.includes(p)).length}</td></tr>`; }).join('')}</tbody></table></div></div>
     </div></div>`;
   const execIds = exec.map(p => p.id); $$('[data-open]', root).forEach(tr => tr.onclick = () => openProjectDrawer(tr.getAttribute('data-open'), execIds));
+  import('./workbench.js').then(w => w.dashStrip()).then(h => { const e = $('#wbStrip', root); if (e) e.outerHTML = h; });
   bindInbox(root, inbox.slice(0, 12), () => { const h = $('.inbox h2 .badge', root); const n = root.querySelectorAll('.inbox .qi').length; if (h) h.textContent = n; });
   try { const { setCounts } = await import('./app.js'); setCounts({ tasks: admin ? lateTasks.length : tasks.filter(t => t.assignee_id === me).length, requests: admin ? reqs.length : 0, submittals: admin ? subs.filter(s => s.status === 'reviewed').length : subs.filter(s => s.status === 'submitted' && s.projects?.engineer_id === me).length, treports: admin ? trs.length : 0, payments: admin ? payPend.length : fin ? payFin.length : 0 }); } catch (e) { }
 }

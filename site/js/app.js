@@ -13,7 +13,7 @@ const ASSET_U = ['MNT', 'BME', 'IT', 'MED', 'SAF', 'GEN'], PLAN_U = ['MNT', 'BME
 const SUBS = c => c === 'PRJ' ? [['dashboard', 'لوحة المشاريع', 'chart', 'read'], ['projects', 'المشاريع', 'folder', 'read'], ['studies', 'الدراسات', 'ruler', 'read'], ['work', 'المهام والطلبات', 'check', 'read'], ['records', 'المستندات والاعتمادات', 'doc', 'read'], ['payments', 'المستخلصات', 'coins', 'read'], ['agreements', 'الاتفاقيات', 'hand', 'read'], ['dept/PRJ/work', 'طلبات القسم', 'inbox', 'ops'], ['dept/PRJ/team', 'الفريق', 'users', 'ops']]
   : [...(c === 'TRN' ? [['dept/TRN/fleet', 'لوحة الحركة', 'car', 'ops'], ['dept/TRN/trips', 'سجل الحركة', 'clip2', 'ops'], ['dept/TRN/vehicles', 'الأسطول', 'key', 'ops']] : []), ['dept/' + c + '/work', 'الأعمال والبلاغات', 'inbox', 'ops'], ...(c === 'FAC' ? [['dept/FAC/locations', 'المواقع والغرف', 'map', 'ops']] : []), ...(['FAC', 'MNT'].includes(c) ? [['fm', 'المتابعة', 'pulse', 'ops']] : []), ...(ASSET_U.includes(c) ? [['dept/' + c + '/assets', 'الأصول', 'stamp', 'ops']] : []), ...(PLAN_U.includes(c) ? [['dept/' + c + '/plans', 'الأعمال المخططة', 'clock', 'ops']] : []), ['dept/' + c + '/team', 'الفريق', 'users', 'ops']];
 // قائمة مسطحة للبحث ⌘K
-const NAV = [['exec', 'نظرة القيادة', 'sparkle', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
+const NAV = [['exec', 'نظرة القيادة', 'sparkle', 'read'], ['myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']], ['quality', 'جودة البيانات', 'check', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
 const ALIAS = { treport: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records', tasks: 'work', requests: 'work', challenges: 'work', project: 'projects', ref: 'library', handover: 'library', gov: 'library', manuals: 'library', spec: 'studies' };
 // الصفحات المجمّعة بتبويبات (الروابط القديمة تفتح داخلها)
 const HUBR = { work: 'work', tasks: 'work', requests: 'work', challenges: 'work', records: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records' };
@@ -27,6 +27,7 @@ const bottomFor = () => { const r = role(), u = session.profile?.unit;
   if (r === 'requester') return [['ops/mine', 'طلباتي', 'inbox'], ['ops/new', 'طلب جديد', 'plus'], ['settings', 'الإعدادات', 'cog'], ['more', 'المزيد', 'menu']];
   if (u === 'TRN' && OPS_ROLES.concat('head').includes(r)) return [['dept/TRN/fleet', 'الحركة', 'car'], ['dept/TRN/trips', 'السجل', 'clip2'], ['ops', 'البلاغات', 'inbox'], ['more', 'المزيد', 'menu']];
   if (OPS_ROLES.includes(r)) return [[u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['ops', 'البلاغات', 'inbox'], ['fm', 'المتابعة', 'pulse'], ['more', 'المزيد', 'menu']];
+  if (['admin', 'engineer'].includes(r)) return [['today', 'يومي', 'sun'], ['myupdate', 'تحديثي', 'edit'], ['projects', 'المشاريع', 'folder'], ['work', 'المهام', 'check'], ['more', 'المزيد', 'menu']];
   return [['today', 'يومي', 'sun'], ['ops', 'البلاغات', 'inbox'], ['projects', 'المشاريع', 'folder'], ['work', 'المهام', 'check'], ['more', 'المزيد', 'menu']]; };
 
 // ---------- مساحة كل مستخدم بحسب منصبه
@@ -37,9 +38,9 @@ export function persona() {
   if (r === 'viewer') return { key: 'exec', label: 'مساحة القيادة', sub: t || 'القيادة والاطلاع', icon: 'star', unit: null,
     main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('gov', 'الحوكمة والإجراءات', 'shieldok', 'ops'), L('standards', 'المعايير والمواد المعتمدة', 'stamp'), L('library', 'المكتبة والأدلة', 'book'), L('report', 'التقارير والتحليلات', 'chart', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('map', 'الخريطة', 'map', 'read')] };
   if (r === 'admin') return { key: 'admin', label: 'مساحة مدير النظام', sub: t || 'إدارة المنصة', icon: 'cog', unit: u || 'PRJ',
-    main: [L('today', 'يومي', 'sun', 'read'), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
+    main: [L('today', 'يومي', 'sun', 'read'), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('myupdate', 'التحديث الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
   if (r === 'engineer') return { key: 'eng', label: 'مساحة مهندس المشاريع', sub: t || 'قسم المشاريع', icon: 'prj', unit: 'PRJ',
-    main: [L('today', 'يومي', 'sun', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('me', 'إنجازاتي', 'users', ['engineer', 'clerk'])] };
+    main: [L('today', 'يومي', 'sun', 'read'), L('myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('me', 'إنجازاتي', 'users', ['engineer', 'clerk'])] };
   if (r === 'finance') return { key: 'fin', label: 'مساحة المالية', sub: t || 'المستخلصات والصرف', icon: 'coins', unit: null,
     main: [L('payments', 'المستخلصات', 'coins', 'read'), L('projects', 'المشاريع', 'folder', 'read'), L('today', 'يومي', 'sun', 'read')] };
   if (r === 'clerk') return { key: 'clerk', label: 'المساحة الإدارية', sub: t || 'المستندات والمتابعة', icon: 'doc', unit: null,
@@ -233,6 +234,8 @@ async function route() {
     else if (parts[0] === 'documents') { const { mountDocsAll } = await import('./docs.js'); await mountDocsAll(m, params); }
     else if (parts[0] === 'drawings') { const { mountDrawingsAll } = await import('./docs.js'); await mountDrawingsAll(m, params); }
     else if (parts[0] === 'performance') { const pf = await import('./perf.js'); if (parts[1]) await pf.mountPerson(m, parts[1], params); else await pf.mountPerformance(m, params); }
+    else if (parts[0] === 'myupdate') { const { mountMyUpdate } = await import('./workbench.js'); await mountMyUpdate(m, params); }
+    else if (parts[0] === 'quality') { const { mountQuality } = await import('./workbench.js'); await mountQuality(m, params); }
     else if (parts[0] === 'me') { const { mountMyWork } = await import('./perf.js'); await mountMyWork(m, params); }
     else if (parts[0] === 'open') { const k = parts[1], id = parts[2]; history.replaceState(null, '', location.pathname + location.search + '#/today'); setNav('today'); const { mountToday } = await import('./today.js'); await mountToday(m, new URLSearchParams()); const { openQuick } = await import('./quick.js'); openQuick({ q: { k, id: /^\d+$/.test(id) ? +id : id }, link: '#/today' }, () => route()); }
     else if (parts[0] === 'exec') { const { mountExec } = await import('./exec.js'); await mountExec(m); }
