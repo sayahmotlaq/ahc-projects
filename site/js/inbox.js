@@ -76,7 +76,7 @@ export async function mountInbox(root, params) {
   let MAIL = null;
   const mailCard = () => { if (!isAdmin() || !MAIL) return ''; const m = MAIL, open = m.pair_until && new Date(m.pair_until) > new Date();
     return `<div class="ib-mail">${ico('mail')}<div><b>استقبال البريد: <span dir="ltr">${esc(m.address || 'in@ahc-tsd.com')}</span></b><small>${m.hash ? `مربوط منذ ${new Date(m.paired_at).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn')} — أي بريد من عنوان مسجّل في المنصة يصل لسلة صاحبه` : open ? 'نافذة الربط مفتوحة: أرسل الآن أي رسالة تجريبية إلى العنوان لإتمام الربط' : 'غير مربوط بعد'}</small></div><span class="sp"></span>
-      ${m.hash ? `<button class="btn sm" id="mlRe">إعادة الربط</button>` : `<button class="btn sm primary" id="mlPair">${open ? 'تمديد نافذة الربط' : 'افتح نافذة الربط (15 د)'}</button>`}<button class="btn sm" id="mlOn">${m.enabled === false ? 'تشغيل' : 'إيقاف مؤقت'}</button></div>`; };
+      <button class="btn sm" id="mlAl">${ico('users')} عناوين إضافية</button>${m.hash ? `<button class="btn sm" id="mlRe">إعادة الربط</button>` : `<button class="btn sm primary" id="mlPair">${open ? 'تمديد نافذة الربط' : 'افتح نافذة الربط (15 د)'}</button>`}<button class="btn sm" id="mlOn">${m.enabled === false ? 'تشغيل' : 'إيقاف مؤقت'}</button></div>`; };
   const saveMail = async v => { await q(sb.from('settings').update({ value: v }).eq('key', 'mail_in')); MAIL = v; draw(); };
   const refresh = async () => { await load(); if (isAdmin()) { try { MAIL = (await q(sb.from('settings').select('value').eq('key', 'mail_in').maybeSingle()))?.value || null; } catch (e) { } } draw(); autoNew(); };
   let autoRan = false;
@@ -91,6 +91,7 @@ export async function mountInbox(root, params) {
       try { const it = await throwIn(t, files.splice(0)); text = ''; toast('رُمي في السلة ✓'); tab = 'sent'; history.replaceState(null, '', '#/inbox?t=sent'); await refresh(); autoSort(it.id); } catch (x) { e.target.disabled = false; err(x); } };
     const mp = $('#mlPair', root); if (mp) mp.onclick = () => saveMail({ ...MAIL, pair_until: new Date(Date.now() + 15 * 6e4).toISOString() }).then(() => toast('نافذة الربط مفتوحة 15 دقيقة'));
     const mr = $('#mlRe', root); if (mr) mr.onclick = async () => { if (!await confirm('إلغاء الربط الحالي وفتح نافذة ربط جديدة؟ يلزم بعدها إرسال رسالة تجريبية، ومسح المفتاح المحفوظ في Cloudflare (KV).', 'إعادة الربط', true)) return; const v = { ...MAIL }; delete v.hash; delete v.paired_at; v.pair_until = new Date(Date.now() + 15 * 6e4).toISOString(); saveMail(v); };
+    const ma = $('#mlAl', root); if (ma) ma.onclick = aliases;
     const mo = $('#mlOn', root); if (mo) mo.onclick = () => saveMail({ ...MAIL, enabled: MAIL.enabled === false });
     const bk = $('#ibBulk', root); if (bk) bk.onchange = e => bulk([...e.target.files]);
     $$('[data-open]', root).forEach(b => b.onclick = async () => { const { data } = await sb.storage.from('project-files').createSignedUrl(b.dataset.open, 3600); if (data?.signedUrl) window.open(data.signedUrl, '_blank'); });
@@ -99,6 +100,18 @@ export async function mountInbox(root, params) {
     $$('[data-go]', root).forEach(b => b.onclick = () => decide(items.find(i => i.id === +b.dataset.go), false));
     $$('[data-pre]', root).forEach(b => b.onclick = () => decide(items.find(i => i.id === +b.dataset.pre), true));
   };
+  // ---------- عناوين بريد إضافية (لمدير النظام): بريد العمل إلى جانب بريد الحساب
+  async function aliases() {
+    const [L, U] = await Promise.all([q(sb.from('mail_aliases').select('*').order('created_at')), q(sb.from('profiles').select('id,full_name,role').in('role', ['admin', 'engineer', 'viewer', 'finance', 'clerk']).order('full_name'))]);
+    await modal(`<p class="muted small m0">أي بريد يصل من هذه العناوين إلى <b dir="ltr">in@ahc-tsd.com</b> يدخل سلة صاحبه، إضافة إلى بريد حسابه في المنصة.</p>
+      <div class="fm-list">${L.length ? L.map(a => `<div class="fm-row" style="grid-template-columns:1fr 1fr auto"><b dir="ltr">${esc(a.email)}</b><span>${esc(U.find(u => u.id === a.user_id)?.full_name || '')}</span><button type="button" class="btn sm ghost" data-ald="${esc(a.email)}">حذف</button></div>`).join('') : '<p class="muted">لا عناوين إضافية بعد.</p>'}</div>
+      <form id="alF" class="pgrid mt10">${field('البريد', inp('email', '', 'type="email" dir="ltr" required placeholder="name@moh.gov.sa"'))}${field('المستخدم', sel('user_id', [['', '— اختر —'], ...U.map(u => [u.id, u.full_name])], ''))}<div class="btnrow end wide"><button type="button" class="btn" data-x>إغلاق</button><button class="btn primary">إضافة</button></div></form>`,
+      { title: 'عناوين البريد الإضافية', wide: true, onOpen: (w, close) => {
+        $$('[data-ald]', w).forEach(b => b.onclick = async () => { try { await q(sb.from('mail_aliases').delete().eq('email', b.dataset.ald)); close(); aliases(); } catch (x) { err(x); } });
+        $('#alF', w).onsubmit = async e => { e.preventDefault(); const v = formData(e.target); if (!v.user_id) return toast('اختر المستخدم', 'bad');
+          try { await q(sb.from('mail_aliases').insert({ email: v.email.trim().toLowerCase(), user_id: v.user_id })); toast('أُضيف العنوان'); close(); aliases(); } catch (x) { err(x); } };
+      } });
+  }
   // ---------- رفع أرشيف دفعة: عنصر لكل ملف، ثم الفرز بالمساعد واحداً واحداً
   async function bulk(list) {
     if (!list.length) return; const n = list.length;
