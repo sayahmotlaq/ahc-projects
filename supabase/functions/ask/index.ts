@@ -252,12 +252,15 @@ const DOC_CATS = ["contract", "site_handover", "initial_handover", "final_handov
 const DATE_D = "تاريخ بصيغة YYYY-MM-DD كما هو في المستند؛ إن كان هجرياً أضف H في آخره (مثل 1448-06-15H). فارغ إن لم يرد.";
 async function oneShot(model: string, system: string, content: unknown, tool: Row, maxTok = 3000) {
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AKEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: maxTok, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content }] }) });
+    // tool_choice الإلزامي غير مدعوم في بعض النماذج: نطلب الأداة بالتعليمات (tool_choice auto)
+    body: JSON.stringify({ model, max_tokens: maxTok, system: system + `\nأجب فقط باستدعاء الأداة ${tool.name} مرة واحدة، بلا أي نص.`, tools: [tool], messages: [{ role: "user", content }] }) });
   const res = await r.json();
   if (!r.ok) { console.error("anthropic", r.status, JSON.stringify(res).slice(0, 400)); throw new Error("anthropic " + r.status + ": " + String(res?.error?.message ?? "").slice(0, 300)); }
   const us = res.usage ?? {}, pr = PRICE[model] ?? PRICE["claude-sonnet-5-5"];
   const cost = (num(us.input_tokens) * pr[0] + num(us.output_tokens) * pr[1] + num(us.cache_creation_input_tokens) * pr[2] + num(us.cache_read_input_tokens) * pr[3]) / 1e6;
-  return { input: ((res.content ?? []) as Row[]).find(b => b.type === "tool_use")?.input as Row ?? {}, us, cost };
+  const tu = ((res.content ?? []) as Row[]).find(b => b.type === "tool_use" && b.name === tool.name);
+  if (!tu) throw new Error("no_tool: " + ((res.content ?? []) as Row[]).filter(b => b.type === "text").map(b => b.text).join(" ").slice(0, 200));
+  return { input: tu.input as Row ?? {}, us, cost };
 }
 const clampPct = (v: unknown) => v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Math.max(0, Math.min(100, Math.round(Number(v))));
 const pline = (p: Row) => `${p.id} | ${p.name} | ${p._fac} | ${STAGE[String(p.stage)] ?? p.stage} | المقاول: ${p.contractor || "—"} | الفعلي ${num(p.progress_actual)}% | المخطط ${num(p.progress_planned)}% | ${p.status_note || "منتظم"}`;
