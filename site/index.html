@@ -29,6 +29,7 @@
 </head>
 <body>
 <div id="app"><div class="loading"><div class="spin"></div>جارٍ التحميل…</div></div>
+<script>(function(){var t=setTimeout(function(){var a=document.getElementById('app');if(a&&!a.querySelector('.shell,.auth,.side,.ask')&&!/\bauth\b/.test(a.className)){var k='ahc_boot_retry';var n=+(sessionStorage.getItem(k)||0);if(n<1){sessionStorage.setItem(k,n+1);location.reload();return;}a.innerHTML='<div style="font-family:Tajawal,sans-serif;text-align:center;padding:60px 20px;color:#153E5C"><p style="font-size:17px;font-weight:700">تعذّر تحميل المنصة بسبب انقطاع في الاتصال</p><p style="color:#5B6B7A">تأكد من الإنترنت ثم أعد المحاولة.</p><button onclick="sessionStorage.removeItem(\'ahc_boot_retry\');location.reload()" style="font:inherit;font-weight:700;background:#153E5C;color:#fff;border:0;border-radius:12px;padding:10px 22px;cursor:pointer">إعادة المحاولة</button></div>';}else{sessionStorage.removeItem('ahc_boot_retry');}},9000);window.__ahcBootOk=function(){clearTimeout(t);try{sessionStorage.removeItem('ahc_boot_retry')}catch(e){}};})();</script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

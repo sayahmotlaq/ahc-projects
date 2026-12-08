@@ -4,6 +4,7 @@ import { $, $$, esc, toast, err, modal, field, inp, formData, ico } from './ui.j
 import { skeleton, markRoute, watch } from './fx.js';
 import './govlink.js';
 
+window.__ahcBootOk?.(); // وصلت الوحدات كاملة: أوقف مؤقّت «تعذّر التحميل»
 const ASK_ROLES = ['admin', 'viewer'];
 const app = $('#app');
 const DEPTS = [['PRJ', 'المشاريع', '27A8DF'], ['FAC', 'المرافق', '2E8B57'], ['MNT', 'الصيانة', 'B8860B'], ['SAF', 'الأمن والسلامة', 'B03A48'], ['BME', 'الصيانة الطبية', 'A0522D'], ['MED', 'التجهيزات الطبية', '6B4C9A'], ['GEN', 'الخدمات العامة', '5F7A5B'], ['IT', 'تقنية المعلومات', '1B6CA8'], ['TRN', 'الحركة', '0E7C86']];
