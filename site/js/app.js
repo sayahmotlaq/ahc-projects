@@ -292,8 +292,15 @@ function trackDepth(parts) {
   document.body.classList.toggle('has-back', !!b && !b.hidden);
 }
 const isTouch = matchMedia('(max-width:900px)');
-document.addEventListener('focusin', e => { if (isTouch.matches && e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select,[contenteditable]')) document.body.classList.add('kb'); });
-document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches?.('input,textarea,select,[contenteditable]')) document.body.classList.remove('kb'); }, 80));
+// إخفاء الشريط السفلي فقط والكيبورد ظاهر فعلاً (iOS يُبقي الحقل مركّزاً بعد إخفاء الكيبورد، فلا يُعتمد على التركيز وحده)
+const EDIT = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),textarea,[contenteditable]';
+let maxH = innerHeight;
+function updKb() { if (!isTouch.matches) return document.body.classList.remove('kb'); const h = window.visualViewport ? visualViewport.height : innerHeight; if (h > maxH) maxH = h; maxH = Math.max(maxH, innerHeight);
+  const ed = document.activeElement?.matches?.(EDIT); document.body.classList.toggle('kb', !!ed && maxH - h > 140); }
+document.addEventListener('focusin', () => setTimeout(updKb, 350));
+document.addEventListener('focusout', () => setTimeout(updKb, 120));
+window.visualViewport?.addEventListener('resize', updKb); addEventListener('hashchange', () => setTimeout(updKb, 60));
+addEventListener('orientationchange', () => setTimeout(() => { maxH = innerHeight; updKb(); }, 400));
 let scT = 0; addEventListener('scroll', () => { if (scT) return; scT = requestAnimationFrame(() => { scT = 0; document.body.classList.toggle('scrolled', scrollY > 6); }); }, { passive: true });
 // السحب للأسفل لإغلاق اللوحة السفلية أو النافذة (من المقبض أو رأس النافذة)
 (() => { let el = null, y0 = 0, dy = 0, t0 = 0;
