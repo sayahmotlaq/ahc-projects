@@ -79,7 +79,7 @@ export async function mountInbox(root, params) {
     const now = Date.now(), wk = now - 7 * 864e5, td = new Date(); td.setHours(0, 0, 0, 0);
     const O = items.filter(open), oldest = O.length ? Math.floor((now - Math.min(...O.map(i => +new Date(i.created_at)))) / 864e5) : 0;
     const kp = [['وصل اليوم', items.filter(i => new Date(i.created_at) >= td).length, ''], ['هذا الأسبوع', items.filter(i => +new Date(i.created_at) >= wk).length, ''], ['مفتوح الآن', O.length, O.length ? 'warn' : 'ok'],
-      ['أقدم مفتوح', O.length ? oldest + ' يوم' : '—', oldest > 3 ? 'bad' : ''], ['ينتظر توضيحاً', O.filter(i => i.needs_info).length, O.some(i => i.needs_info) ? 'bad' : ''], ['اعتُمد هذا الأسبوع', items.filter(i => i.status === 'done' && +new Date(i.approved_at || i.updated_at) >= wk).length, 'ok']];
+      ['أقدم مفتوح', O.length ? (oldest ? oldest + ' يوم' : 'اليوم') : '—', oldest > 3 ? 'bad' : ''], ['ينتظر توضيحاً', O.filter(i => i.needs_info).length, O.some(i => i.needs_info) ? 'bad' : ''], ['اعتُمد هذا الأسبوع', items.filter(i => i.status === 'done' && +new Date(i.approved_at || i.updated_at) >= wk).length, 'ok']];
     const byOwner = {}; O.forEach(i => { const k = i.owner_id || '-'; (byOwner[k] ||= []).push(i); });
     const own = Object.entries(byOwner).sort((a, b) => b[1].length - a[1].length);
     const cnt = k => k === 'open' ? O.length : k === 'info' ? O.filter(i => i.needs_info).length : k === 'done' ? items.length - O.length : k === 'all' ? items.length : items.filter(i => i.status === k && !i.needs_info).length;
