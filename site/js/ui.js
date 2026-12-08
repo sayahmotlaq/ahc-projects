@@ -104,7 +104,7 @@ export const ICONS = {
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   hospital: '<path d="M4 21V8l8-5 8 5v13M3 21h18M12 9v6M9 12h6"/>',
   target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
-  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>', send: '<path d="M20 4L3 11l7 2.5L12.5 21z"/><path d="M10 13.5l4-4"/>',
   megaphone: '<path d="M3 10v4h4l9 5V5l-9 5z"/><path d="M19.5 9a4 4 0 0 1 0 6"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',

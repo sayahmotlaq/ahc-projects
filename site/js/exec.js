@@ -3,6 +3,7 @@ import { sb, q, session, STAGES, stageOf } from './api.js';
 import { $, $$, esc, toast, err, dateAr, ico } from './ui.js';
 import { O, loadOps, isOpen, isLate, ucolor, uname } from './ops.js';
 import { stats, netSvg, bindNet, flows, unitsGrid, fmState } from './depts.js';
+import { askBox } from './ask.js';
 
 const mil = v => { const n = Number(v) || 0; return n >= 1e6 ? (n / 1e6).toLocaleString('en', { maximumFractionDigits: 1 }) + '<small> مليون</small>' : n >= 1e3 ? Math.round(n / 1e3).toLocaleString('en') + '<small> ألف</small>' : n.toLocaleString('en'); };
 const hijri = d => { try { return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { return ''; } };
@@ -53,6 +54,7 @@ export async function mountExec(root) {
       [projects.filter(p => ['handover', 'warranty', 'closed'].includes(p.stage)).length, 'مشروعاً سُلّم أو أُقفل', 'check'],
       ...(O.items.length ? [[all.open, 'عملاً تشغيلياً مفتوحاً', 'inbox']] : [[O.fac.length, 'منشأة صحية', 'hospital']])].map(([b, l, i], k) => `<div class="xs" style="--d:${k * 70}ms">${ico(i)}<b>${b}</b><span>${l}</span></div>`).join('')}</div>
   </section>
+  ${askBox()}
 
 
   <section class="xgov"><div class="xh2"><h2>المرجع الذي يحكم العمل</h2><a class="small" href="#/library">المكتبة الفنية ‹</a></div>

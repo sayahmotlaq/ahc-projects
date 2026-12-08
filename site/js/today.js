@@ -3,6 +3,7 @@ import { sb, isAdmin, canEdit, role, q, session, today, STAGES, people } from '.
 import { $, $$, esc, money, dateAr, ico } from './ui.js';
 import { loadDashData, FINISHED } from './projects.js';
 import { inboxItem, bindInbox, openProjectDrawer } from './quick.js';
+import { askBox } from './ask.js';
 
 const GREET_AM = ['صباح الخير يا {n}، يوم جديد وفرصة جديدة.', 'صباح النشاط يا {n}.', 'أهلاً {n}، جهّزت لك خلاصة يومك.', 'صباح الخير {n}، لنبدأ بالأهم.', 'يومك سعيد يا {n}.'];
 const GREET_PM = ['مساء الخير يا {n}.', 'أهلاً {n}، هذا وضع يومك حتى الآن.', 'مساؤك طيب {n}.'];
@@ -89,7 +90,7 @@ export async function mountToday(root, params) {
   root.innerHTML = `<div class="today">
     <div class="hero ${closing ? 'hero-pm' : 'hero-am'}"><div><div class="muted small">${now.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div><h1>${esc(greet)}</h1><p>${esc(lead)}</p></div><div class="btnrow">${canEdit() ? `<a class="btn" href="#/treport/new">${ico('file')} تقرير فني</a>` : ''}<a class="btn primary" href="#/dashboard">${ico('dash')} لوحة المؤشرات</a></div></div>
     <nav class="tqk"><button class="tqk-new" id="tqNew">＋ إنشاء جديد</button><a href="#/projects">${ico('folder')} المشاريع</a><a href="#/work">${ico('check')} المهام والطلبات</a><a href="#/records">${ico('doc')} المستندات والاعتمادات</a><a href="#/studies">${ico('ruler')} الدراسات</a><a href="#/library">${ico('book')} المكتبة الفنية</a></nav>
-    ${canEdit() ? '<div id="wbStrip"></div>' : ''}
+    ${askBox()}${canEdit() ? '<div id="wbStrip"></div>' : ''}
     <div class="two">
       <div class="stack">
         <div class="pcard inbox"><h2>مطلوب منك اليوم ${nTodo ? `<span class="badge ${todayItems.some(i => i.bad) ? 'bad' : 'ovr'}">${nTodo}</span>` : ''}</h2>${todayItems.length ? todayItems.map((i, idx) => inboxItem(i, idx, D.ago)).join('') : '<p class="muted">لا يوجد ما ينتظرك الآن</p>'}</div>

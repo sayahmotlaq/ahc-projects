@@ -4,6 +4,7 @@ import { $, $$, esc, toast, err, modal, field, inp, formData, ico } from './ui.j
 import { skeleton, markRoute, watch } from './fx.js';
 import './govlink.js';
 
+const ASK_ROLES = ['admin', 'viewer'];
 const app = $('#app');
 const DEPTS = [['PRJ', 'المشاريع', '27A8DF'], ['FAC', 'المرافق', '2E8B57'], ['MNT', 'الصيانة', 'B8860B'], ['SAF', 'الأمن والسلامة', 'B03A48'], ['BME', 'الصيانة الطبية', 'A0522D'], ['MED', 'التجهيزات الطبية', '6B4C9A'], ['GEN', 'الخدمات العامة', '5F7A5B'], ['IT', 'تقنية المعلومات', '1B6CA8'], ['TRN', 'الحركة', '0E7C86']];
 // القائمة: الإدارة ← الأقسام (كل قسم يتفتح على صفحاته مثل المشاريع) ← النظام
@@ -13,7 +14,7 @@ const ASSET_U = ['MNT', 'BME', 'IT', 'MED', 'SAF', 'GEN'], PLAN_U = ['MNT', 'BME
 const SUBS = c => c === 'PRJ' ? [['dashboard', 'لوحة المشاريع', 'chart', 'read'], ['projects', 'المشاريع', 'folder', 'read'], ['studies', 'الدراسات', 'ruler', 'read'], ['work', 'المهام والطلبات', 'check', 'read'], ['records', 'المستندات والاعتمادات', 'doc', 'read'], ['payments', 'المستخلصات', 'coins', 'read'], ['agreements', 'الاتفاقيات', 'hand', 'read'], ['dept/PRJ/work', 'طلبات القسم', 'inbox', 'ops'], ['dept/PRJ/team', 'الفريق', 'users', 'ops']]
   : [...(c === 'TRN' ? [['dept/TRN/fleet', 'لوحة الحركة', 'car', 'ops'], ['dept/TRN/trips', 'سجل الحركة', 'clip2', 'ops'], ['dept/TRN/vehicles', 'الأسطول', 'key', 'ops']] : []), ['dept/' + c + '/work', 'الأعمال والبلاغات', 'inbox', 'ops'], ...(c === 'FAC' ? [['dept/FAC/locations', 'المواقع والغرف', 'map', 'ops']] : []), ...(['FAC', 'MNT'].includes(c) ? [['fm', 'المتابعة', 'pulse', 'ops']] : []), ...(ASSET_U.includes(c) ? [['dept/' + c + '/assets', 'الأصول', 'stamp', 'ops']] : []), ...(PLAN_U.includes(c) ? [['dept/' + c + '/plans', 'الأعمال المخططة', 'clock', 'ops']] : []), ['dept/' + c + '/team', 'الفريق', 'users', 'ops']];
 // قائمة مسطحة للبحث ⌘K
-const NAV = [['exec', 'نظرة القيادة', 'sparkle', 'read'], ['myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']], ['quality', 'جودة البيانات', 'check', 'read'], ['insights', 'مؤشرات المحفظة', 'chart', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
+const NAV = [['ask', 'اسأل المنصة', 'chat', ['admin', 'viewer']], ['exec', 'نظرة القيادة', 'sparkle', 'read'], ['myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']], ['quality', 'جودة البيانات', 'check', 'read'], ['insights', 'مؤشرات المحفظة', 'chart', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
 const ALIAS = { treport: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records', tasks: 'work', requests: 'work', challenges: 'work', project: 'projects', ref: 'library', handover: 'library', gov: 'library', manuals: 'library', spec: 'studies' };
 // الصفحات المجمّعة بتبويبات (الروابط القديمة تفتح داخلها)
 const HUBR = { work: 'work', tasks: 'work', requests: 'work', challenges: 'work', records: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records' };
@@ -23,7 +24,7 @@ const allow = a => { const r = role(); if (!a || a === 'any') return true; if (a
 const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read' };
 const home = () => { const r = role(); if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
 const bottomFor = () => { const r = role(), u = session.profile?.unit;
-  if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['tsd', 'الإدارة', 'dash'], ['more', 'المزيد', 'menu']];
+  if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['ask', 'اسأل', 'chat'], ['insights', 'المؤشرات', 'chart'], ['more', 'المزيد', 'menu']];
   if (r === 'requester') return [['ops/mine', 'طلباتي', 'inbox'], ['ops/new', 'طلب جديد', 'plus'], ['settings', 'الإعدادات', 'cog'], ['more', 'المزيد', 'menu']];
   if (u === 'TRN' && OPS_ROLES.concat('head').includes(r)) return [['dept/TRN/fleet', 'الحركة', 'car'], ['dept/TRN/trips', 'السجل', 'clip2'], ['ops', 'البلاغات', 'inbox'], ['more', 'المزيد', 'menu']];
   if (OPS_ROLES.includes(r)) return [[u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['ops', 'البلاغات', 'inbox'], FAB, ['fm', 'المتابعة', 'pulse'], ['more', 'المزيد', 'menu']];
@@ -41,9 +42,9 @@ export function persona() {
   const r = role(), u = session.profile?.unit || null, t = session.profile?.title || '';
   const L = (k, n, i, a = 'any') => [k, n, i, a];
   if (r === 'viewer') return { key: 'exec', label: 'مساحة القيادة', sub: t || 'القيادة والاطلاع', icon: 'star', unit: null,
-    main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('gov', 'الحوكمة والإجراءات', 'shieldok', 'ops'), L('standards', 'المعايير والمواد المعتمدة', 'stamp'), L('library', 'المكتبة والأدلة', 'book'), L('report', 'التقارير والتحليلات', 'chart', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('map', 'الخريطة', 'map', 'read')] };
+    main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('ask', 'اسأل المنصة', 'chat', ['admin', 'viewer']), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('gov', 'الحوكمة والإجراءات', 'shieldok', 'ops'), L('standards', 'المعايير والمواد المعتمدة', 'stamp'), L('library', 'المكتبة والأدلة', 'book'), L('report', 'التقارير والتحليلات', 'chart', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('map', 'الخريطة', 'map', 'read')] };
   if (r === 'admin') return { key: 'admin', label: 'مساحة مدير النظام', sub: t || 'إدارة المنصة', icon: 'cog', unit: u || 'PRJ',
-    main: [L('today', 'يومي', 'sun', 'read'), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('myupdate', 'التحديث الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
+    main: [L('today', 'يومي', 'sun', 'read'), L('ask', 'اسأل المنصة', 'chat', ['admin', 'viewer']), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('myupdate', 'التحديث الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
   if (r === 'engineer') return { key: 'eng', label: 'مساحة مهندس المشاريع', sub: t || 'قسم المشاريع', icon: 'prj', unit: 'PRJ',
     main: [L('today', 'يومي', 'sun', 'read'), L('myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('me', 'إنجازاتي', 'users', ['engineer', 'clerk'])] };
   if (r === 'finance') return { key: 'fin', label: 'مساحة المالية', sub: t || 'المستخلصات والصرف', icon: 'coins', unit: null,
@@ -90,7 +91,7 @@ function shell(inner) {
       <nav class="snav">${links()}</nav>
       <button class="fold" id="fold" title="طيّ القائمة">${ico('fold')}</button></aside>
     <div class="mainwrap">
-      <div class="topbar"><button type="button" class="tback" id="tback" aria-label="رجوع" hidden>${ico('back')}</button><div class="gsearch" id="gsearch">${ico('search')}<span>ابحث عن صفحة أو مشروع أو قسم…</span><kbd>⌘K</kbd></div><span class="sp"></span><button class="btn primary newbtn" id="newBtn" title="إنشاء جديد من أي مكان (N)">＋ <span>جديد</span></button><span id="bellhost"></span>
+      <div class="topbar"><button type="button" class="tback" id="tback" aria-label="رجوع" hidden>${ico('back')}</button><div class="gsearch" id="gsearch">${ico('search')}<span>ابحث عن صفحة أو مشروع أو قسم…</span><kbd>⌘K</kbd></div><span class="sp"></span>${ASK_ROLES.includes(role()) ? `<a class="askbtn" href="#/ask" title="اسأل المنصة">${ico('sparkle')}<span>اسأل المنصة</span></a>` : ''}<button class="btn primary newbtn" id="newBtn" title="إنشاء جديد من أي مكان (N)">＋ <span>جديد</span></button><span id="bellhost"></span>
         <div class="user" id="userBtn" tabindex="0" role="button" aria-haspopup="menu"><div><b>${esc(p?.full_name || '')}</b><small>${esc(p?.title || ROLES[role()] || '')}</small></div><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div>
           <div class="umenu" id="umenu" role="menu"><div class="umh"><b>${esc(p?.full_name || '')}</b><small>${esc(P.label)}</small></div>${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(n => `<a href="#/${n[0]}" role="menuitem">${ico(n[2])}<span>${n[1]}</span></a>`).join('')}<a href="#" id="logout" role="menuitem">${ico('logout')}<span>خروج</span></a></div></div></div>
       <main id="main">${inner || ''}</main></div></div>
@@ -257,6 +258,7 @@ async function route() {
     else if (parts[0] === 'drawings') { const { mountDrawingsAll } = await import('./docs.js'); await mountDrawingsAll(m, params); }
     else if (parts[0] === 'performance') { const pf = await import('./perf.js'); if (parts[1]) await pf.mountPerson(m, parts[1], params); else await pf.mountPerformance(m, params); }
     else if (parts[0] === 'myupdate') { const { mountMyUpdate } = await import('./workbench.js'); await mountMyUpdate(m, params); }
+    else if (parts[0] === 'ask') { const { mountAsk } = await import('./ask.js'); await mountAsk(m, params); }
     else if (parts[0] === 'insights') { const { mountInsights } = await import('./insights.js'); await mountInsights(m, params); }
     else if (parts[0] === 'quality') { const { mountQuality } = await import('./workbench.js'); await mountQuality(m, params); }
     else if (parts[0] === 'me') { const { mountMyWork } = await import('./perf.js'); await mountMyWork(m, params); }
