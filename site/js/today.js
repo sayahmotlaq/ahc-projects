@@ -90,7 +90,7 @@ export async function mountToday(root, params) {
   root.innerHTML = `<div class="today">
     <div class="hero ${closing ? 'hero-pm' : 'hero-am'}"><div><div class="muted small">${now.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div><h1>${esc(greet)}</h1><p>${esc(lead)}</p></div><div class="btnrow">${canEdit() ? `<a class="btn" href="#/treport/new">${ico('file')} تقرير فني</a>` : ''}<a class="btn primary" href="#/dashboard">${ico('dash')} لوحة المؤشرات</a></div></div>
     <nav class="tqk"><button class="tqk-new" id="tqNew">＋ إنشاء جديد</button><a href="#/projects">${ico('folder')} المشاريع</a><a href="#/work">${ico('check')} المهام والطلبات</a><a href="#/records">${ico('doc')} المستندات والاعتمادات</a><a href="#/studies">${ico('ruler')} الدراسات</a><a href="#/library">${ico('book')} المكتبة الفنية</a></nav>
-    ${askBox()}${canEdit() ? '<div id="wbStrip"></div>' : ''}
+    <div id="fldBar"></div>${askBox()}${canEdit() ? '<div id="wbStrip"></div>' : ''}
     <div class="two">
       <div class="stack">
         <div class="pcard inbox"><h2>مطلوب منك اليوم ${nTodo ? `<span class="badge ${todayItems.some(i => i.bad) ? 'bad' : 'ovr'}">${nTodo}</span>` : ''}</h2>${todayItems.length ? todayItems.map((i, idx) => inboxItem(i, idx, D.ago)).join('') : '<p class="muted">لا يوجد ما ينتظرك الآن</p>'}</div>
@@ -108,6 +108,7 @@ export async function mountToday(root, params) {
     ${msgsCard}
     ${feedHtml}
     ${pulseHtml}</div>`;
+  import('./inbox.js').then(m => m.fieldBar()).then(h => { const e = $('#fldBar', root); if (e) e.outerHTML = h || ''; }).catch(() => {});
   if (canEdit()) import('./workbench.js').then(w => w.dashStrip()).then(h => { const e = $('#wbStrip', root); if (e) e.outerHTML = h; });
   const tq = root.querySelector('#tqNew'); if (tq) tq.onclick = async () => (await import('./create.js')).openCreate();
   import('./messages.js').then(m => m.bindMessagesCard(root)).catch(() => { });

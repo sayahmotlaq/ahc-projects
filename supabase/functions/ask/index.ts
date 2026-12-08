@@ -320,6 +320,38 @@ async function toolMode(mode: string, body: Row, c: Ctx, admin: SupabaseClient, 
     ({ cost, us } = r); const d = r.input; label = "[قراءة مستند] " + String(d.title ?? "").slice(0, 200);
     const p = P.find(x => String(x.id) === String(d.project_id ?? ""));
     out = { doc: { ...d, category: DOC_CATS.includes(String(d.category)) ? d.category : "other", project_id: p ? p.id : null, project_name: p ? p.name : null, match: p ? d.match : "none" } };
+  } else if (mode === "sort") {
+    // فرز عنصر من «السلة»: يقرأ نصه وملفاته (صور/PDF) ويقترح الوجهة؛ يُحفظ الاقتراح في العنصر ولا يُنفَّذ شيء
+    const { data: it } = await c.sb.from("inbox_items").select("*").eq("id", Number(body.id)).maybeSingle();
+    if (!it) return { error: "not_found", message: "العنصر غير موجود أو لا تملك صلاحيته." };
+    const P = (await c.projects()).filter(p => p.stage !== "cancelled");
+    const { data: who } = await admin.from("profiles").select("full_name").eq("id", it.created_by).maybeSingle();
+    const blocks: Row[] = []; let total = 0; const names: string[] = [];
+    for (const f of ((it.files ?? []) as Row[]).slice(0, 6)) {
+      const mime = String(f.mime ?? ""), ok = /^image\/(jpeg|png|webp)$|^application\/pdf$/.test(mime); names.push(String(f.name ?? ""));
+      if (!ok || num(f.size) > 6_000_000 || total + num(f.size) > 8_000_000) continue;
+      const { data: blob } = await admin.storage.from("project-files").download(String(f.path)); if (!blob) continue;
+      const u8 = new Uint8Array(await blob.arrayBuffer()); total += u8.length; let bin = ""; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+      blocks.push(mime === "application/pdf" ? { type: "document", source: { type: "base64", media_type: mime, data: btoa(bin) } } : { type: "image", source: { type: "base64", media_type: mime, data: btoa(bin) } });
+    }
+    const docProps = { category: { type: "string", enum: DOC_CATS }, title: { type: "string" }, doc_no: { type: "string" }, doc_date: { type: "string", description: DATE_D }, party: { type: "string" }, contractor: { type: "string" },
+      amount: { type: ["number", "null"] }, days: { type: ["integer", "null"] }, start_date: { type: "string", description: DATE_D }, end_date: { type: "string", description: DATE_D }, handover_date: { type: "string", description: DATE_D }, expiry_date: { type: "string", description: DATE_D },
+      remarks: { type: "array", items: { type: "string" } }, project_text: { type: "string" }, facility: { type: "string" }, duration_days: { type: ["integer", "null"] } };
+    const tool = { name: "sort_item", description: "الوجهة المقترحة للعنصر في المنصة.", input_schema: { type: "object", properties: {
+      target: { type: "string", enum: ["update", "document", "challenge", "discard"], description: "update تحديث على مشروع (ما تم/صور من الموقع/نسبة)، document مستند رسمي (محضر، عقد، ضمان، خطاب، تمديد، أمر تغيير)، challenge مشكلة أو عائق يحتاج متابعة، discard لا يخص أي مشروع أو مكرر/فارغ" },
+      project_id: { type: "string", description: "معرّف المشروع من القائمة أو فارغ" }, match: { type: "string", enum: ["high", "medium", "low", "none"] },
+      summary: { type: "string", description: "سطر واحد يصف العنصر" },
+      update: { type: "object", properties: { note: { type: "string", description: "نص التحديث بصياغة مهنية مختصرة" }, progress_actual: { type: ["number", "null"] }, status: { type: "string", enum: ["unchanged", "منتظم", "متأخر", "متعثر"] } } },
+      document: { type: "object", properties: docProps },
+      challenge: { type: "object", properties: { title: { type: "string" }, category: { type: "string", enum: ["فني", "تعاقدي", "مالي", "تنظيمي", "إداري", "أخرى"] }, severity: { type: "string", enum: ["منخفضة", "متوسطة", "عالية", "حرجة"] }, action: { type: "string", description: "الإجراء المقترح" } } } },
+      required: ["target", "summary", "match"] } };
+    const r = await oneShot(model, `تفرز ما يرميه موظفو قسم المشاريع بتجمع الأحساء الصحي في «السلة» (نص سريع، صور من الموقع، مستندات ممسوحة) إلى وجهته الصحيحة في المنصة. اقرأ بدقة ولا تخمّن: ما لا يتضح اتركه فارغاً. اليوم ${todayISO()}.`,
+      [...blocks, { type: "text", text: `رمى العنصر: ${who?.full_name ?? ""}\nالنص: «${String(it.body ?? "").slice(0, 3000)}»\nالملفات: ${names.join("، ") || "لا يوجد"}\n\nالمشاريع (المعرّف | الاسم | المنشأة | المرحلة | المقاول | الحالي):\n${P.map(pline).join("\n")}` }], tool, 3000);
+    ({ cost, us } = r); const d = r.input; label = "[فرز السلة] " + String(d.summary ?? "").slice(0, 200);
+    const p = P.find(x => String(x.id) === String(d.project_id ?? ""));
+    const sug = { ...d, project_id: p ? p.id : null, project_name: p ? p.name : null, match: p ? d.match : "none", by: "ai" };
+    await admin.from("inbox_items").update({ suggestion: sug, status: it.status === "new" ? "suggested" : it.status }).eq("id", it.id);
+    out = { suggestion: sug };
   } else if (mode === "facmatch") {
     c.mineOnly = c.role !== "admin";
     const P = (await c.projects()).filter(p => !p.facility_id && !CLOSED.includes(String(p.stage)));
@@ -352,8 +384,8 @@ Deno.serve(async (req) => {
   const cfg = (st?.value ?? {}) as { enabled?: boolean; model?: string; budget_usd?: number; roles?: string[]; tool_roles?: string[]; user_cap_usd?: number };
   const body = await req.json().catch(() => ({}));
   const mode = String(body.mode ?? "chat"), role = String(prof?.role ?? "");
-  const TOOLMODE = ["update", "scan", "facmatch"].includes(mode);
-  const okRole = TOOLMODE ? (cfg.tool_roles ?? ["admin", "engineer"]).includes(role) : (cfg.roles ?? ["admin", "viewer"]).includes(role);
+  const TOOLMODE = ["update", "scan", "facmatch", "sort"].includes(mode);
+  const okRole = TOOLMODE ? ((cfg.tool_roles ?? ["admin", "engineer"]).includes(role) || (mode === "sort" && role === "clerk")) : (cfg.roles ?? ["admin", "viewer"]).includes(role);
   if (!prof || !okRole) return J({ error: "forbidden", message: TOOLMODE ? "هذه الخدمة لمهندسي المشاريع ومدراء النظام." : "المساعد غير متاح لدورك حالياً." }, 403);
   if (cfg.enabled === false) return J({ error: "disabled", message: "المساعد موقوف مؤقتاً من الإعدادات." });
   if (!AKEY) return J({ error: "not_configured", message: "المساعد جاهز وينتظر تفعيل مفتاح الخدمة." });

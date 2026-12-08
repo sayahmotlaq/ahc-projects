@@ -77,6 +77,13 @@ export async function openScan(preset = {}) {
   return review(res.doc || {}, { file, blob, type, preview, P, F, preset, usage: res.usage });
 }
 
+// مراجعة مستند محفوظ مسبقاً (من «السلة»): لا يُعاد رفع الملف
+export async function reviewStored(d, f, preset = {}) {
+  const [P, F] = await Promise.all([q(sb.from('projects').select('id,name,stage,facility,facility_id,contractor,contract_base,contract_extra,start_date,end_date,engineer_id,handover_initial_date,handover_final_date').eq('archived', false).order('name')),
+    q(sb.from('facilities').select('id,name').eq('active', true).order('sort').order('name'))]);
+  let preview = ''; if (/^image\//.test(f.mime || '')) { const { data } = await sb.storage.from('project-files').createSignedUrl(f.path, 3600); preview = data?.signedUrl || ''; }
+  return review(d, { file: { name: f.name || 'مستند' }, path: f.path, size: f.size, type: f.mime, preview, P, F, preset, noNav: true });
+}
 async function review(d, X) {
   const { P, F } = X;
   const dates = { doc_date: normDate(d.doc_date), start_date: normDate(d.start_date), end_date: normDate(d.end_date), handover_date: normDate(d.handover_date), expiry_date: normDate(d.expiry_date) };
@@ -154,8 +161,8 @@ async function review(d, X) {
           const r = await q(sb.from('projects').insert(row).select('id').single()); id = r.id;
           await sb.from('project_stage_log').insert({ project_id: id, from_stage: null, to_stage: v.n_stage, note: 'إنشاء المشروع من مستند: ' + v.title.trim(), by_user: session.user.id });
         }
-        const { uploadOne } = await import('./docs.js');
-        const up = await uploadOne(new File([X.blob], X.file.name.replace(/\.[^.]+$/, '') + (X.type === 'application/pdf' ? '.pdf' : '.jpg'), { type: X.type }), `${id}/docs`);
+        let up; if (X.path) up = { path: X.path, file_name: X.file.name, file_size: X.size || null };
+        else { const { uploadOne } = await import('./docs.js'); up = await uploadOne(new File([X.blob], X.file.name.replace(/\.[^.]+$/, '') + (X.type === 'application/pdf' ? '.pdf' : '.jpg'), { type: X.type }), `${id}/docs`); }
         const amt = v.amount !== '' ? Number(v.amount) : null;
         const doc = await q(sb.from('documents').insert({ project_id: id, category: v.category, title: v.title.trim(), doc_no: v.doc_no.trim(), doc_date: v.doc_date || null, party: v.party.trim(),
           expiry_date: ['bank_guarantee', 'insurance'].includes(v.category) ? v.expiry_date || null : null, amount: amt, days: v.days !== '' ? Number(v.days) : null, notes: v.notes.trim(), ...up, created_by: session.user.id }).select('id').single());
@@ -180,7 +187,7 @@ async function review(d, X) {
         }
         await sb.from('project_updates').insert({ project_id: id, kind: 'note', body: `أُضيف مستند: ${CAT[v.category]} — ${v.title.trim()}${v.doc_no ? ' رقم ' + v.doc_no.trim() : ''}${Object.keys(upd).length ? ' (وحُدّثت بيانات المشروع منه)' : ''}${rem.length ? ` · ${rem.length} ملاحظة أُضيفت لقائمة الإغلاق` : ''}`, happened_on: today(), created_by: session.user.id });
         toast(pid === '_new' ? 'أُنشئ المشروع وأُرفق المستند' : 'حُفظ المستند وحُدّث المشروع');
-        close(id); location.hash = `#/project/${id}/${rem.length && v.category.includes('handover') && v.category !== 'site_handover' ? 'closeout' : 'docs'}`;
+        if (X.noNav) return close({ project_id: id, document_id: doc.id }); close(id); location.hash = `#/project/${id}/${rem.length && v.category.includes('handover') && v.category !== 'site_handover' ? 'closeout' : 'docs'}`;
       } catch (er) { btn.disabled = false; err(er); }
     };
   } });

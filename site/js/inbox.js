@@ -1,0 +1,150 @@
+// ===== «السلة»: ارمِ أي شيء بلا خانات (نص، صوت، صور، ملفات، أرشيف كامل)، والمساعد يقترح وجهته، والإداري قد يجهّز الفرز،
+// لكن التنفيذ لا يكون إلا باعتماد المهندس المسؤول عن المشروع (تفرضه قاعدة البيانات) =====
+import { sb, q, session, role, isAdmin, today } from './api.js';
+import { $, $$, esc, ico, toast, err, modal, field, inp, sel, formData, confirm } from './ui.js';
+import { bindMic } from './smart.js';
+
+const ME = () => session.user.id;
+const canSort = () => ['admin', 'engineer', 'clerk'].includes(role());
+const isClerk = () => ['admin', 'clerk'].includes(role());
+const TGT = { update: ['تحديث على مشروع', 'edit'], document: ['مستند رسمي', 'doc'], challenge: ['تحدٍّ يحتاج متابعة', 'alert'], discard: ['لا يخص مشروعاً', 'x'] };
+const ST = { new: ['جديد', ''], suggested: ['مقترح من المساعد', 'sky'], presorted: ['جاهز لاعتمادك', 'warn'], done: ['اعتُمد', 'ok'], discarded: ['مُستبعد', ''] };
+const ago = d => { const m = Math.round((Date.now() - new Date(d)) / 6e4); return m < 60 ? `قبل ${Math.max(1, m)} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : `قبل ${Math.round(m / 1440)} يوم`; };
+const call = async body => { const { data, error } = await sb.functions.invoke('ask', { body }); if (error) { let m = ''; try { m = (await error.context?.json?.())?.message; } catch (e) { } throw new Error(m || 'تعذّر الوصول إلى المساعد'); } if (data?.error) throw new Error(data.message || data.error); return data; };
+export const sortItem = id => call({ mode: 'sort', id });
+
+async function upload(file) {
+  const { uploadOne } = await import('./docs.js');
+  const u = await uploadOne(file, `attach/inbox_${ME()}`);
+  const mime = /\.jpe?g$/i.test(u.file_name) ? 'image/jpeg' : (file.type || '');
+  return { path: u.path, name: u.file_name, size: u.file_size, mime };
+}
+export async function throwIn(body, files = [], source = 'app') {
+  const F = []; for (const f of files) F.push(await upload(f));
+  return q(sb.from('inbox_items').insert({ body: body.trim(), files: F, source }).select('*').single());
+}
+export async function pendingCount() {
+  try { const { count } = await sb.from('inbox_items').select('id', { count: 'exact', head: true }).eq('owner_id', ME()).in('status', ['suggested', 'presorted']); return count || 0; } catch (e) { return 0; }
+}
+
+// ---------- شريط «وضع الميدان» في «يومي»: ثلاثة أفعال كبيرة
+export async function fieldBar() {
+  if (!['engineer', 'admin', 'clerk'].includes(role())) return '';
+  const n = await pendingCount();
+  return `<div class="fld-bar"><a href="#/inbox" class="fld-b main">${ico('inbox')}<b>ارمِ في السلة</b><small>نص، صوت، صورة، ملف</small>${n ? `<em>${n} بانتظار اعتمادك</em>` : ''}</a>
+    ${role() !== 'clerk' ? `<a href="#/myupdate" class="fld-b">${ico('mic')}<b>حدّث مشاريعي</b><small>بالكلام</small></a>` : ''}<a href="#/work" class="fld-b">${ico('check')}<b>مهامي</b><small>والطلبات</small></a></div>`;
+}
+
+export async function mountInbox(root, params) {
+  let tab = params.get('t') || (isClerk() && role() === 'clerk' ? 'sort' : 'mine'), items = [], urls = {}, busy = new Set();
+  const files = []; let text = '';
+  const load = async () => {
+    let qq = sb.from('inbox_items').select('*').order('created_at', { ascending: false }).limit(200);
+    if (tab === 'mine') qq = qq.eq('owner_id', ME()).in('status', ['new', 'suggested', 'presorted']);
+    else if (tab === 'sent') qq = qq.eq('created_by', ME());
+    else if (tab === 'sort') qq = qq.in('status', ['new', 'suggested']);
+    else qq = qq.in('status', ['done', 'discarded']);
+    items = await q(qq);
+    const imgs = items.flatMap(i => (i.files || []).filter(f => /^image\//.test(f.mime || '')).map(f => f.path)).filter(p => !urls[p]);
+    if (imgs.length) { const { data } = await sb.storage.from('project-files').createSignedUrls(imgs, 3600); (data || []).forEach((d, k) => urls[imgs[k]] = d.signedUrl); }
+    const [{ data: pr }, { data: ps }] = await Promise.all([sb.from('profiles').select('id,full_name'), sb.from('projects').select('id,name,engineer_id').eq('archived', false)]);
+    N = Object.fromEntries((pr || []).map(x => [x.id, x.full_name])); PJ = ps || [];
+  };
+  let N = {}, PJ = [];
+  const tabs = [['mine', 'بانتظار اعتمادي'], ['sent', 'ما رميته'], ...(isClerk() ? [['sort', 'للفرز']] : []), ['done', 'المنتهي']];
+  const card = i => { const s = i.suggestion || {}, t = TGT[s.target], own = i.owner_id === ME() || isAdmin();
+    const thumbs = (i.files || []).map(f => /^image\//.test(f.mime || '') && urls[f.path] ? `<a href="${esc(urls[f.path])}" target="_blank" rel="noopener"><img src="${esc(urls[f.path])}" alt=""></a>` : `<button type="button" class="ib-f" data-open="${esc(f.path)}">${ico(/pdf/.test(f.mime || '') ? 'file' : 'clip')}<span>${esc(f.name || 'ملف')}</span></button>`).join('');
+    return `<div class="ib-card ${i.status}" data-id="${i.id}">
+      <div class="ib-h"><span class="badge ${ST[i.status][1]}">${ST[i.status][0]}</span><span class="muted small">${esc(N[i.created_by] || '')} · ${ago(i.created_at)}${i.source !== 'app' ? ' · ' + ({ bulk: 'أرشيف', email: 'بريد', share: 'مشاركة' })[i.source] : ''}</span><span class="sp"></span>${i.owner_id && i.owner_id !== i.created_by ? `<span class="muted small">المسؤول: ${esc(N[i.owner_id] || '')}</span>` : ''}</div>
+      ${i.body ? `<p class="ib-b">${esc(i.body)}</p>` : ''}${thumbs ? `<div class="ib-th">${thumbs}</div>` : ''}
+      ${busy.has(i.id) ? `<div class="ib-s"><span class="ak-typing sm"><i></i><i></i><i></i></span> المساعد يقرأ ويقترح…</div>`
+        : t ? `<div class="ib-s">${ico(t[1])}<b>${t[0]}</b>${s.project_name ? ` ← <a href="#/project/${s.project_id}/overview">${esc(s.project_name)}</a>` : s.target !== 'discard' ? ' <span class="badge warn">بلا مشروع</span>' : ''}${s.summary ? `<small>${esc(s.summary)}</small>` : ''}${s.by && s.by !== 'ai' ? `<small class="muted">جهّزه: ${esc(N[s.by] || '')}</small>` : ''}</div>` : ''}
+      ${i.result?.link ? `<div class="ib-s ok">${ico('check')} <a href="${esc(i.result.link)}">${esc(i.result.label || 'فتح')}</a></div>` : ''}
+      ${['done', 'discarded'].includes(i.status) ? '' : `<div class="ib-a">${own ? `<button class="btn sm primary" data-go="${i.id}">${ico('check')} راجع واعتمد</button>` : isClerk() ? `<button class="btn sm primary" data-pre="${i.id}">${ico('edit')} جهّز الفرز</button>` : ''}
+        ${canSort() ? `<button class="btn sm" data-ai="${i.id}">${ico('sparkle')} ${t ? 'أعد الاقتراح' : 'اقترح'}</button>` : ''}${i.created_by === ME() || isAdmin() ? `<button class="btn sm ghost" data-del="${i.id}">حذف</button>` : ''}</div>`}</div>`; };
+  const draw = () => {
+    root.innerHTML = `<div class="toolbar"><h1 class="pagetitle">${ico('inbox')} السلة</h1><span class="sp"></span>${canSort() ? `<label class="btn">${ico('upload')} رفع دفعة من الأرشيف<input type="file" id="ibBulk" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx" hidden></label>` : ''}</div>
+      <div class="ib-cap"><p class="muted small m0">ارمِ أي شيء الآن ورتّبه بعدين: سطر عن مشروع، صورة من الموقع، خطاب، محضر، ملف. ما فيه خانات.</p>
+        <div class="sm-in"><textarea id="ibT" rows="2" placeholder="اكتب أو تكلّم… مثال: مدخل العمران وصل الرخام والمقاول بدأ التركيب، وهذي صور">${esc(text)}</textarea><button type="button" class="sm-mic" id="ibMic" aria-label="تحدّث">${ico('mic')}</button></div>
+        <div class="ib-fl">${files.map((f, k) => `<span class="ib-chip">${esc(f.name.slice(0, 26))}<button type="button" data-rm="${k}">✕</button></span>`).join('')}</div>
+        <div class="sm-f"><label class="btn">${ico('camera')} صورة / ملف<input type="file" id="ibF" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx" hidden></label><span class="sp"></span><small class="muted" id="ibHint"></small><button type="button" class="btn primary" id="ibGo">${ico('inbox')} ارمِ في السلة</button></div></div>
+      <nav class="fmtabs">${tabs.map(([k, v]) => `<a href="#/inbox?t=${k}" class="${tab === k ? 'on' : ''}">${v}</a>`).join('')}</nav>
+      <div class="ib-list">${items.length ? items.map(card).join('') : `<div class="empty-boq">${tab === 'mine' ? 'لا شيء بانتظار اعتمادك 👌' : tab === 'sort' ? 'لا عناصر تحتاج فرزاً' : 'لا عناصر'}</div>`}</div>`;
+    bind();
+  };
+  const refresh = async () => { await load(); draw(); };
+  const autoSort = async id => { if (!canSort()) return; busy.add(id); draw(); try { await sortItem(id); } catch (e) { toast(e.message, 'bad'); } busy.delete(id); await refresh(); };
+  const bind = () => {
+    const ta = $('#ibT', root); ta.oninput = () => { text = ta.value; }; bindMic($('#ibMic', root), ta, $('#ibHint', root));
+    $('#ibF', root).onchange = e => { files.push(...e.target.files); text = ta.value; draw(); };
+    $$('[data-rm]', root).forEach(b => b.onclick = () => { files.splice(+b.dataset.rm, 1); text = ta.value; draw(); });
+    $('#ibGo', root).onclick = async e => { const t = ta.value.trim(); if (!t && !files.length) return ta.focus(); e.target.disabled = true;
+      try { const it = await throwIn(t, files.splice(0)); text = ''; toast('رُمي في السلة ✓'); tab = 'sent'; history.replaceState(null, '', '#/inbox?t=sent'); await refresh(); autoSort(it.id); } catch (x) { e.target.disabled = false; err(x); } };
+    const bk = $('#ibBulk', root); if (bk) bk.onchange = e => bulk([...e.target.files]);
+    $$('[data-open]', root).forEach(b => b.onclick = async () => { const { data } = await sb.storage.from('project-files').createSignedUrl(b.dataset.open, 3600); if (data?.signedUrl) window.open(data.signedUrl, '_blank'); });
+    $$('[data-ai]', root).forEach(b => b.onclick = () => autoSort(+b.dataset.ai));
+    $$('[data-del]', root).forEach(b => b.onclick = async () => { if (!await confirm('حذف هذا العنصر من السلة؟', 'حذف', true)) return; try { await q(sb.from('inbox_items').delete().eq('id', +b.dataset.del)); await refresh(); } catch (x) { err(x); } });
+    $$('[data-go]', root).forEach(b => b.onclick = () => decide(items.find(i => i.id === +b.dataset.go), false));
+    $$('[data-pre]', root).forEach(b => b.onclick = () => decide(items.find(i => i.id === +b.dataset.pre), true));
+  };
+  // ---------- رفع أرشيف دفعة: عنصر لكل ملف، ثم الفرز بالمساعد واحداً واحداً
+  async function bulk(list) {
+    if (!list.length) return; const n = list.length;
+    if (!await confirm(`رفع ${n} ملفاً إلى السلة، ثم يقرأها المساعد ويقترح وجهة كل ملف (التكلفة التقريبية ${(n * 0.02).toFixed(2)}$). لا يُنفَّذ شيء إلا باعتماد المهندس المسؤول.`, 'ابدأ')) return;
+    let w; modal(`<div class="ib-prog"><b id="bpT">رفع 0 من ${n}</b><div class="wb-rng"><div class="ib-bar"><i id="bpI"></i></div></div><small class="muted">لا تغلق الصفحة حتى ينتهي.</small></div>`, { title: 'رفع الأرشيف', onOpen: x => { w = x; } });
+    const set = (t, p) => { const T = $('#bpT', w), I = $('#bpI', w); if (T) T.textContent = t; if (I) I.style.width = p + '%'; };
+    const ids = []; for (let k = 0; k < n; k++) { set(`رفع ${k + 1} من ${n}: ${list[k].name}`, (k / n) * 50); try { ids.push((await throwIn('', [list[k]], 'bulk')).id); } catch (e) { toast(list[k].name + ': ' + e.message, 'bad'); } }
+    for (let k = 0; k < ids.length; k++) { set(`المساعد يقرأ ${k + 1} من ${ids.length}`, 50 + (k / ids.length) * 50); try { await sortItem(ids[k]); } catch (e) { if (/سقف|حد/.test(e.message)) { toast(e.message, 'bad'); break; } } }
+    w?.close?.(); toast(`رُفع ${ids.length} ملفاً وفُرز`); tab = isClerk() ? 'sort' : 'sent'; history.replaceState(null, '', '#/inbox?t=' + tab); await refresh();
+  }
+  // ---------- الفرز والاعتماد: ownerMode=false ينفّذ (للمهندس المسؤول)، presort=true يحفظ الاقتراح فقط (للإداري)
+  async function decide(it, presort) {
+    const s = it.suggestion || {}; let target = s.target || 'update';
+    const myP = PJ.filter(p => p.engineer_id === ME()), others = PJ.filter(p => p.engineer_id !== ME());
+    const pOpts = `<option value="">— اختر المشروع —</option>${myP.length ? `<optgroup label="مشاريعي">${myP.map(p => `<option value="${p.id}" ${p.id === s.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}<optgroup label="كل المشاريع">${others.map(p => `<option value="${p.id}" ${p.id === s.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`;
+    const u = s.update || {}, c = s.challenge || {};
+    const html = `<form id="dF" class="pgrid">
+      ${it.body ? `<p class="ib-b wide">${esc(it.body)}</p>` : ''}
+      ${field('الوجهة', `<div class="wb-seg" id="dT">${Object.entries(TGT).map(([k, v]) => `<button type="button" data-t="${k}" class="${k === target ? 'on' : ''}">${v[0]}</button>`).join('')}</div>`, 'wide')}
+      ${field('المشروع', `<select name="project_id">${pOpts}</select>`, 'wide dP')}
+      <div class="wide pgrid dX" data-for="update">${field('نص التحديث', `<textarea name="u_note" rows="3">${esc(u.note || it.body || '')}</textarea>`, 'wide')}${field('الإنجاز الفعلي % (اختياري)', inp('u_prog', u.progress_actual ?? '', 'type="number" min="0" max="100"'))}${field('الحالة', sel('u_status', [['unchanged', 'بلا تغيير'], ['منتظم', 'منتظم'], ['متأخر', 'متأخر'], ['متعثر', 'متعثر']], u.status || 'unchanged'))}</div>
+      <div class="wide pgrid dX" data-for="challenge">${field('التحدي', `<textarea name="c_title" rows="2">${esc(c.title || it.body || '')}</textarea>`, 'wide')}${field('التصنيف', sel('c_cat', ['فني', 'تعاقدي', 'مالي', 'تنظيمي', 'إداري', 'أخرى'], c.category || 'فني'))}${field('الأثر', sel('c_sev', ['منخفضة', 'متوسطة', 'عالية', 'حرجة'], c.severity || 'متوسطة'))}${field('الإجراء المقترح', inp('c_action', c.action || ''), 'wide')}</div>
+      <div class="wide dX muted small" data-for="document">${(it.files || []).some(f => /pdf|image/.test(f.mime || '')) ? 'تُفتح بعد «متابعة» شاشة مراجعة المستند بكل حقوله (النوع، الرقم، التاريخ، الجهة…) لتعتمدها.' : '<span class="badge warn">لا يوجد ملف صورة أو PDF في العنصر</span>'}</div>
+      <div class="wide dX muted small" data-for="discard">يُستبعد العنصر ولا يُضاف لأي مشروع (يبقى في «المنتهي»).</div>
+      <div class="btnrow end wide"><span class="muted small">${presort ? 'يُحفظ كفرز جاهز، ويُرسل للمهندس المسؤول ليعتمده.' : 'التنفيذ باعتمادك بصفتك المسؤول.'}</span><span class="sp"></span><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">${presort ? 'حفظ الفرز' : ico('check') + ' اعتمد ونفّذ'}</button></div></form>`;
+    await modal(html, { title: presort ? 'تجهيز الفرز' : 'راجع واعتمد', wide: true, onOpen: (w, close) => {
+      const tog = () => { $$('.dX', w).forEach(x => x.hidden = x.dataset.for !== target); $('.dP', w).hidden = target === 'discard'; $$('#dT [data-t]', w).forEach(b => b.classList.toggle('on', b.dataset.t === target)); };
+      $$('#dT [data-t]', w).forEach(b => b.onclick = () => { target = b.dataset.t; tog(); }); tog();
+      $('#dF', w).onsubmit = async e => { e.preventDefault(); const v = formData(e.target), btn = $('button.primary', w), pid = v.project_id || null;
+        if (target !== 'discard' && !pid && target !== 'document') return toast('اختر المشروع', 'bad');
+        const sug = { ...s, target, project_id: pid, project_name: PJ.find(p => p.id === pid)?.name || null, update: { note: v.u_note, progress_actual: v.u_prog === '' ? null : Number(v.u_prog), status: v.u_status }, challenge: { title: v.c_title, category: v.c_cat, severity: v.c_sev, action: v.c_action } };
+        btn.disabled = true;
+        try {
+          if (presort) { if (!s.by || s.by === 'ai') sug.by = ME(); await q(sb.from('inbox_items').update({ suggestion: sug, status: target === 'discard' ? 'presorted' : 'presorted' }).eq('id', it.id)); toast('حُفظ الفرز وأُرسل للمسؤول'); close(); return refresh(); }
+          let result = null;
+          if (target === 'discard') { await q(sb.from('inbox_items').update({ suggestion: sug, status: 'discarded' }).eq('id', it.id)); close(); return refresh(); }
+          if (target === 'update') {
+            const upd = {}; if (v.u_prog !== '') upd.progress_actual = Math.max(0, Math.min(100, Math.round(Number(v.u_prog)))); if (v.u_status !== 'unchanged') upd.status_note = v.u_status === 'منتظم' ? null : v.u_status;
+            if (Object.keys(upd).length) await q(sb.from('projects').update(upd).eq('id', pid));
+            const body = (v.u_note || '').trim() + (upd.progress_actual !== undefined ? ` · الإنجاز الفعلي ${upd.progress_actual}%` : '') + (v.u_status !== 'unchanged' ? ` · الحالة: ${v.u_status}` : '') + ((it.files || []).length ? ' · مرفقات من الموقع' : '');
+            const r = await q(sb.from('project_updates').insert({ project_id: pid, kind: 'note', body: body || 'تحديث من السلة', happened_on: today(), created_by: ME() }).select('id').single());
+            const fs = it.files || []; if (fs.length) await q(sb.from('attachments').insert(fs.map(f => ({ ref: 'pupd:' + r.id, project_id: pid, name: f.name, path: f.path, size: f.size || 0, mime: f.mime || '', by_user: ME() }))));
+            result = { target, id: r.id, link: `#/project/${pid}/updates`, label: 'فتح التحديث في المشروع' };
+          } else if (target === 'challenge') {
+            const r = await q(sb.from('challenges').insert({ project_id: pid, title: v.c_title.trim(), category: v.c_cat, severity: v.c_sev, likelihood: 'متوسطة', action: v.c_action.trim(), detected_on: today(), created_by: ME() }).select('id').single());
+            result = { target, id: r.id, link: `#/project/${pid}/challenges`, label: 'فتح التحدي' };
+          } else if (target === 'document') {
+            const f = (it.files || []).find(x => /pdf|image/.test(x.mime || '')); if (!f) { btn.disabled = false; return toast('لا يوجد ملف مستند', 'bad'); }
+            close(); const { reviewStored } = await import('./smart.js');
+            const r = await reviewStored({ ...(s.document || {}), project_id: pid, project_text: s.document?.project_text || s.project_name, match: pid ? 'high' : 'none', summary: s.summary }, f, { project_id: pid || undefined });
+            if (!r?.document_id) return; result = { target, id: r.document_id, link: `#/project/${r.project_id}/docs`, label: 'فتح المستند في المشروع' }; sug.project_id = r.project_id;
+            await q(sb.from('inbox_items').update({ suggestion: sug }).eq('id', it.id));
+          }
+          await q(sb.from('inbox_items').update({ status: 'done', result, ...(target === 'document' ? {} : { suggestion: sug }) }).eq('id', it.id));
+          toast('اعتُمد ونُفّذ ✓'); if (target !== 'document') close(); await refresh();
+        } catch (x) { btn.disabled = false; err(x); }
+      };
+    } });
+  }
+  await refresh();
+}
