@@ -2058,3 +2058,4 @@ body.kb .ihint{display:none}
 .ib-a{display:flex;gap:6px;flex-wrap:wrap}
 .ib-prog{display:grid;gap:10px}.ib-bar{height:10px;border-radius:6px;background:#eef1f5;overflow:hidden;width:100%}.ib-bar i{display:block;height:100%;width:0;background:#27A8DF;transition:width .3s}
 .dX[hidden],.dP[hidden]{display:none!important}
+.ib-mail{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px dashed #9CCFEA;border-radius:14px;padding:10px 12px;margin-bottom:10px}.ib-mail>svg{width:22px;height:22px;color:#27A8DF}.ib-mail b{display:block;font-size:14px}.ib-mail small{color:var(--muted);font-size:12.5px}

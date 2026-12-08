@@ -9,6 +9,7 @@ const canSort = () => ['admin', 'engineer', 'clerk'].includes(role());
 const isClerk = () => ['admin', 'clerk'].includes(role());
 const TGT = { update: ['تحديث على مشروع', 'edit'], document: ['مستند رسمي', 'doc'], challenge: ['تحدٍّ يحتاج متابعة', 'alert'], discard: ['لا يخص مشروعاً', 'x'] };
 const ST = { new: ['جديد', ''], suggested: ['مقترح من المساعد', 'sky'], presorted: ['جاهز لاعتمادك', 'warn'], done: ['اعتُمد', 'ok'], discarded: ['مُستبعد', ''] };
+const SRC = { bulk: 'أرشيف', email: 'بريد', share: 'مشاركة' };
 const ago = d => { const m = Math.round((Date.now() - new Date(d)) / 6e4); return m < 60 ? `قبل ${Math.max(1, m)} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : `قبل ${Math.round(m / 1440)} يوم`; };
 const call = async body => { const { data, error } = await sb.functions.invoke('ask', { body }); if (error) { let m = ''; try { m = (await error.context?.json?.())?.message; } catch (e) { } throw new Error(m || 'تعذّر الوصول إلى المساعد'); } if (data?.error) throw new Error(data.message || data.error); return data; };
 export const sortItem = id => call({ mode: 'sort', id });
@@ -56,7 +57,7 @@ export async function mountInbox(root, params) {
     const thumbs = (i.files || []).map(f => /^image\//.test(f.mime || '') && urls[f.path] ? `<a href="${esc(urls[f.path])}" target="_blank" rel="noopener"><img src="${esc(urls[f.path])}" alt=""></a>` : `<button type="button" class="ib-f" data-open="${esc(f.path)}">${ico(/pdf/.test(f.mime || '') ? 'file' : 'clip')}<span>${esc(f.name || 'ملف')}</span></button>`).join('');
     return `<div class="ib-card ${i.status}" data-id="${i.id}">
       <div class="ib-h"><span class="badge ${ST[i.status][1]}">${ST[i.status][0]}</span><span class="muted small">${esc(N[i.created_by] || '')} · ${ago(i.created_at)}${i.source !== 'app' ? ' · ' + ({ bulk: 'أرشيف', email: 'بريد', share: 'مشاركة' })[i.source] : ''}</span><span class="sp"></span>${i.owner_id && i.owner_id !== i.created_by ? `<span class="muted small">المسؤول: ${esc(N[i.owner_id] || '')}</span>` : ''}</div>
-      ${i.body ? `<p class="ib-b">${esc(i.body)}</p>` : ''}${thumbs ? `<div class="ib-th">${thumbs}</div>` : ''}
+      ${i.body ? `<p class="ib-b">${esc(i.body)}</p>` : ''}${i.note ? `<small class="muted">${esc(i.note)}</small>` : ''}${thumbs ? `<div class="ib-th">${thumbs}</div>` : ''}
       ${busy.has(i.id) ? `<div class="ib-s"><span class="ak-typing sm"><i></i><i></i><i></i></span> المساعد يقرأ ويقترح…</div>`
         : t ? `<div class="ib-s">${ico(t[1])}<b>${t[0]}</b>${s.project_name ? ` ← <a href="#/project/${s.project_id}/overview">${esc(s.project_name)}</a>` : s.target !== 'discard' ? ' <span class="badge warn">بلا مشروع</span>' : ''}${s.summary ? `<small>${esc(s.summary)}</small>` : ''}${s.by && s.by !== 'ai' ? `<small class="muted">جهّزه: ${esc(N[s.by] || '')}</small>` : ''}</div>` : ''}
       ${i.result?.link ? `<div class="ib-s ok">${ico('check')} <a href="${esc(i.result.link)}">${esc(i.result.label || 'فتح')}</a></div>` : ''}
@@ -68,11 +69,19 @@ export async function mountInbox(root, params) {
         <div class="sm-in"><textarea id="ibT" rows="2" placeholder="اكتب أو تكلّم… مثال: مدخل العمران وصل الرخام والمقاول بدأ التركيب، وهذي صور">${esc(text)}</textarea><button type="button" class="sm-mic" id="ibMic" aria-label="تحدّث">${ico('mic')}</button></div>
         <div class="ib-fl">${files.map((f, k) => `<span class="ib-chip">${esc(f.name.slice(0, 26))}<button type="button" data-rm="${k}">✕</button></span>`).join('')}</div>
         <div class="sm-f"><label class="btn">${ico('camera')} صورة / ملف<input type="file" id="ibF" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx" hidden></label><span class="sp"></span><small class="muted" id="ibHint"></small><button type="button" class="btn primary" id="ibGo">${ico('inbox')} ارمِ في السلة</button></div></div>
-      <nav class="fmtabs">${tabs.map(([k, v]) => `<a href="#/inbox?t=${k}" class="${tab === k ? 'on' : ''}">${v}</a>`).join('')}</nav>
+      ${mailCard()}<nav class="fmtabs">${tabs.map(([k, v]) => `<a href="#/inbox?t=${k}" class="${tab === k ? 'on' : ''}">${v}</a>`).join('')}</nav>
       <div class="ib-list">${items.length ? items.map(card).join('') : `<div class="empty-boq">${tab === 'mine' ? 'لا شيء بانتظار اعتمادك 👌' : tab === 'sort' ? 'لا عناصر تحتاج فرزاً' : 'لا عناصر'}</div>`}</div>`;
     bind();
   };
-  const refresh = async () => { await load(); draw(); };
+  let MAIL = null;
+  const mailCard = () => { if (!isAdmin() || !MAIL) return ''; const m = MAIL, open = m.pair_until && new Date(m.pair_until) > new Date();
+    return `<div class="ib-mail">${ico('mail')}<div><b>استقبال البريد: <span dir="ltr">${esc(m.address || 'in@ahc-tsd.com')}</span></b><small>${m.hash ? `مربوط منذ ${new Date(m.paired_at).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn')} — أي بريد من عنوان مسجّل في المنصة يصل لسلة صاحبه` : open ? 'نافذة الربط مفتوحة: أرسل الآن أي رسالة تجريبية إلى العنوان لإتمام الربط' : 'غير مربوط بعد'}</small></div><span class="sp"></span>
+      ${m.hash ? `<button class="btn sm" id="mlRe">إعادة الربط</button>` : `<button class="btn sm primary" id="mlPair">${open ? 'تمديد نافذة الربط' : 'افتح نافذة الربط (15 د)'}</button>`}<button class="btn sm" id="mlOn">${m.enabled === false ? 'تشغيل' : 'إيقاف مؤقت'}</button></div>`; };
+  const saveMail = async v => { await q(sb.from('settings').update({ value: v }).eq('key', 'mail_in')); MAIL = v; draw(); };
+  const refresh = async () => { await load(); if (isAdmin()) { try { MAIL = (await q(sb.from('settings').select('value').eq('key', 'mail_in').maybeSingle()))?.value || null; } catch (e) { } } draw(); autoNew(); };
+  let autoRan = false;
+  const autoNew = async () => { if (autoRan || !canSort()) return; autoRan = true; const L = items.filter(i => i.status === 'new' && i.source !== 'app' && !i.suggestion).slice(0, 5);
+    for (const i of L) { busy.add(i.id); draw(); try { await sortItem(i.id); } catch (e) { } busy.delete(i.id); } if (L.length) { await load(); draw(); } };
   const autoSort = async id => { if (!canSort()) return; busy.add(id); draw(); try { await sortItem(id); } catch (e) { toast(e.message, 'bad'); } busy.delete(id); await refresh(); };
   const bind = () => {
     const ta = $('#ibT', root); ta.oninput = () => { text = ta.value; }; bindMic($('#ibMic', root), ta, $('#ibHint', root));
@@ -80,6 +89,9 @@ export async function mountInbox(root, params) {
     $$('[data-rm]', root).forEach(b => b.onclick = () => { files.splice(+b.dataset.rm, 1); text = ta.value; draw(); });
     $('#ibGo', root).onclick = async e => { const t = ta.value.trim(); if (!t && !files.length) return ta.focus(); e.target.disabled = true;
       try { const it = await throwIn(t, files.splice(0)); text = ''; toast('رُمي في السلة ✓'); tab = 'sent'; history.replaceState(null, '', '#/inbox?t=sent'); await refresh(); autoSort(it.id); } catch (x) { e.target.disabled = false; err(x); } };
+    const mp = $('#mlPair', root); if (mp) mp.onclick = () => saveMail({ ...MAIL, pair_until: new Date(Date.now() + 15 * 6e4).toISOString() }).then(() => toast('نافذة الربط مفتوحة 15 دقيقة'));
+    const mr = $('#mlRe', root); if (mr) mr.onclick = async () => { if (!await confirm('إلغاء الربط الحالي وفتح نافذة ربط جديدة؟ يلزم بعدها إرسال رسالة تجريبية، ومسح المفتاح المحفوظ في Cloudflare (KV).', 'إعادة الربط', true)) return; const v = { ...MAIL }; delete v.hash; delete v.paired_at; v.pair_until = new Date(Date.now() + 15 * 6e4).toISOString(); saveMail(v); };
+    const mo = $('#mlOn', root); if (mo) mo.onclick = () => saveMail({ ...MAIL, enabled: MAIL.enabled === false });
     const bk = $('#ibBulk', root); if (bk) bk.onchange = e => bulk([...e.target.files]);
     $$('[data-open]', root).forEach(b => b.onclick = async () => { const { data } = await sb.storage.from('project-files').createSignedUrl(b.dataset.open, 3600); if (data?.signedUrl) window.open(data.signedUrl, '_blank'); });
     $$('[data-ai]', root).forEach(b => b.onclick = () => autoSort(+b.dataset.ai));
