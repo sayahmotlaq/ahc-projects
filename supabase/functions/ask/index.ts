@@ -254,7 +254,7 @@ async function oneShot(model: string, system: string, content: unknown, tool: Ro
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AKEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model, max_tokens: maxTok, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content }] }) });
   const res = await r.json();
-  if (!r.ok) { console.error("anthropic", r.status, JSON.stringify(res).slice(0, 400)); throw new Error("anthropic " + r.status); }
+  if (!r.ok) { console.error("anthropic", r.status, JSON.stringify(res).slice(0, 400)); throw new Error("anthropic " + r.status + ": " + String(res?.error?.message ?? "").slice(0, 300)); }
   const us = res.usage ?? {}, pr = PRICE[model] ?? PRICE["claude-sonnet-5-5"];
   const cost = (num(us.input_tokens) * pr[0] + num(us.output_tokens) * pr[1] + num(us.cache_creation_input_tokens) * pr[2] + num(us.cache_read_input_tokens) * pr[3]) / 1e6;
   return { input: ((res.content ?? []) as Row[]).find(b => b.type === "tool_use")?.input as Row ?? {}, us, cost };
@@ -366,7 +366,7 @@ Deno.serve(async (req) => {
   if (mode === "brief") { const c0 = new Ctx(user); c0.role = role; c0.me = String(u.user.id); return J(await weeklyBrief(c0, admin, String(cfg.model ?? "claude-sonnet-5-5"), prof, spent, budget)); }
   if (TOOLMODE) { const c1 = new Ctx(user); c1.role = role; c1.me = String(u.user.id);
     try { return J(await toolMode(mode, body, c1, admin, String(cfg.model ?? "claude-sonnet-5-5"), spent, budget)); }
-    catch (e) { console.error(mode, e); return J({ error: "failed", message: "تعذّرت القراءة الآن. حاول مرة أخرى." }); } }
+    catch (e) { console.error(mode, e); return J({ error: "failed", message: "تعذّرت القراءة الآن. حاول مرة أخرى." + (role === "admin" ? " [" + String((e as Error).message ?? e).slice(0, 300) + "]" : "") }); } }
   const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12).map((m: Row) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content ?? "").slice(0, 4000) })).filter((m: Row) => m.content);
   if (!hist.length || hist[hist.length - 1].role !== "user") return J({ error: "empty" }, 400);
   const model = String(cfg.model ?? "claude-sonnet-5-5");
