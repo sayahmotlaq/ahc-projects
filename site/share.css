@@ -219,3 +219,11 @@ svg{max-width:100%}
 
 /* فوتر حقوق النشر في كل ما يُطبع من المنصة */
 @media print{body::after{content:"© 2026 حقوق النشر محفوظة لتجمع الأحساء الصحي — إدارة الخدمات الفنية";position:fixed;bottom:0;left:0;right:0;text-align:center;font:500 8px Tajawal,sans-serif;color:#5B6B7A;padding:2px 0;background:#fff}}
+/* ===== الموجز التنفيذي الأسبوعي (update149) ===== */
+.card.brief{padding:16px 18px;line-height:1.85;font-size:14.5px}.card.brief h3{color:var(--navy);font-size:15px;margin:14px 0 4px}.card.brief h3:first-child{margin-top:0}.card.brief p{margin:0 0 8px}.card.brief ul{margin:0 0 8px;padding-inline-start:20px}
+.bcard{padding:14px 16px}
+.bk{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.bk>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.bk span{display:block;color:var(--muted);font-size:12px}.bk b{font-size:22px;color:var(--navy)}.bk small{display:block;color:var(--muted);font-size:11.5px}.bk .bad b{color:var(--red)}.bk .ok b{color:var(--sage)}
+.bdb,.bbr{display:grid;gap:8px}.bdr,.bbr>div{display:grid;grid-template-columns:minmax(0,1.3fr) 1.6fr auto;gap:10px;align-items:center;font-size:13px}.bdr .n,.bbr .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bdr .t,.bbr .t{position:relative;height:10px;background:var(--line2);border-radius:6px}.bdr .t i,.bbr .t i{position:absolute;inset-block:0;right:0;background:var(--lblue);border-radius:6px}.bdr .t i.b{background:var(--red)}.bdr .t em{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--navy)}.bdr b.bad{color:var(--red)}
+.blg{margin:8px 0 0;color:var(--muted);font-size:11.5px}
+@media(max-width:520px){.bdr,.bbr>div{grid-template-columns:1fr auto}.bdr .t,.bbr .t{grid-column:1/-1;order:3}}

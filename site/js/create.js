@@ -40,6 +40,7 @@ const ACTIONS = [
   ['change', 'أمر تغيير أو تمديد', 'edit', 'زيادة، تخفيض، مدة', canEdit, 'prj', async p => (await import('./closeout.js')).coForm(null, p, await projectList('change_orders', p.id), done('أمر التغيير'))],
   ['boq', 'جدول كميات', 'coins', 'تقديري أو مقطوعية', canEdit, 'prj', async p => { location.hash = `#/project/${p.id}/boq?new=1`; }],
   ['spec', 'جدول مواد ومواصفات', 'ruler', 'البنود المعتمدة للمقاول', canEdit, 'prj', async p => { await ensureRef(); (await import('./studies.js')).newSpecSet({ project_id: p.id }); }],
+  ['scan', 'قراءة مستند بالكاميرا', 'camera', 'محضر، عقد، ضمان… يُقرأ ويُحفظ مكانه', () => ['admin', 'engineer'].includes(session.profile?.role), 'gen', async () => (await import('./smart.js')).openScan({ project_id: ctxProject() || undefined })],
   ['project', 'مشروع جديد', 'folder', 'تسجيل مشروع', canEdit, 'gen', async () => (await import('./projects.js')).editProject(null, id => location.hash = '#/project/' + id)],
   ['study', 'دراسة', 'ruler', 'قبل أن يصير مشروعاً', canEdit, 'gen', async () => { location.hash = '#/studies?new=1&r=' + Date.now(); }],
   ['ops', 'بلاغ أو طلب صيانة', 'wrench', 'للأقسام الفنية', () => true, 'gen', async () => { location.hash = '#/ops/new'; }],

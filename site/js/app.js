@@ -5,7 +5,7 @@ import { skeleton, markRoute, watch } from './fx.js';
 import './govlink.js';
 
 window.__ahcBootOk?.(); // وصلت الوحدات كاملة: أوقف مؤقّت «تعذّر التحميل»
-const ASK_ROLES = ['admin', 'viewer'];
+const ASK_ROLES = ['admin', 'viewer', 'engineer'];
 const app = $('#app');
 const DEPTS = [['PRJ', 'المشاريع', '27A8DF'], ['FAC', 'المرافق', '2E8B57'], ['MNT', 'الصيانة', 'B8860B'], ['SAF', 'الأمن والسلامة', 'B03A48'], ['BME', 'الصيانة الطبية', 'A0522D'], ['MED', 'التجهيزات الطبية', '6B4C9A'], ['GEN', 'الخدمات العامة', '5F7A5B'], ['IT', 'تقنية المعلومات', '1B6CA8'], ['TRN', 'الحركة', '0E7C86']];
 // القائمة: الإدارة ← الأقسام (كل قسم يتفتح على صفحاته مثل المشاريع) ← النظام
@@ -15,14 +15,14 @@ const ASSET_U = ['MNT', 'BME', 'IT', 'MED', 'SAF', 'GEN'], PLAN_U = ['MNT', 'BME
 const SUBS = c => c === 'PRJ' ? [['dashboard', 'لوحة المشاريع', 'chart', 'read'], ['projects', 'المشاريع', 'folder', 'read'], ['studies', 'الدراسات', 'ruler', 'read'], ['work', 'المهام والطلبات', 'check', 'read'], ['records', 'المستندات والاعتمادات', 'doc', 'read'], ['payments', 'المستخلصات', 'coins', 'read'], ['agreements', 'الاتفاقيات', 'hand', 'read'], ['dept/PRJ/work', 'طلبات القسم', 'inbox', 'ops'], ['dept/PRJ/team', 'الفريق', 'users', 'ops']]
   : [...(c === 'TRN' ? [['dept/TRN/fleet', 'لوحة الحركة', 'car', 'ops'], ['dept/TRN/trips', 'سجل الحركة', 'clip2', 'ops'], ['dept/TRN/vehicles', 'الأسطول', 'key', 'ops']] : []), ['dept/' + c + '/work', 'الأعمال والبلاغات', 'inbox', 'ops'], ...(c === 'FAC' ? [['dept/FAC/locations', 'المواقع والغرف', 'map', 'ops']] : []), ...(['FAC', 'MNT'].includes(c) ? [['fm', 'المتابعة', 'pulse', 'ops']] : []), ...(ASSET_U.includes(c) ? [['dept/' + c + '/assets', 'الأصول', 'stamp', 'ops']] : []), ...(PLAN_U.includes(c) ? [['dept/' + c + '/plans', 'الأعمال المخططة', 'clock', 'ops']] : []), ['dept/' + c + '/team', 'الفريق', 'users', 'ops']];
 // قائمة مسطحة للبحث ⌘K
-const NAV = [['ask', 'اسأل المنصة', 'chat', ['admin', 'viewer']], ['exec', 'نظرة القيادة', 'sparkle', 'read'], ['myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']], ['quality', 'جودة البيانات', 'check', 'read'], ['insights', 'مؤشرات المحفظة', 'chart', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
+const NAV = [['ask', 'اسأل المنصة', 'chat', ['admin', 'viewer', 'engineer']], ['exec', 'نظرة القيادة', 'sparkle', 'read'], ['myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']], ['quality', 'جودة البيانات', 'check', 'read'], ['insights', 'مؤشرات المحفظة', 'chart', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
 const ALIAS = { treport: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records', tasks: 'work', requests: 'work', challenges: 'work', project: 'projects', ref: 'library', handover: 'library', gov: 'library', manuals: 'library', spec: 'studies' };
 // الصفحات المجمّعة بتبويبات (الروابط القديمة تفتح داخلها)
 const HUBR = { work: 'work', tasks: 'work', requests: 'work', challenges: 'work', records: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records' };
 // الوصول: read = من يقرأ المنصة كاملة، ops = هم + موظفو الأقسام الفنية، any = الجميع (ومنهم المبلّغ)، أو دور/أدوار محددة
 const OPS_ROLES = ['facility', 'tech'];
 const allow = a => { const r = role(); if (!a || a === 'any') return true; if (a === 'read') return canRead(); if (a === 'ops') return canRead() || OPS_ROLES.includes(r); return Array.isArray(a) ? a.includes(r) : r === a; };
-const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read' };
+const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read', qr: 'any' };
 const home = () => { const r = role(); if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
 const bottomFor = () => { const r = role(), u = session.profile?.unit;
   if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['ask', 'اسأل', 'chat'], ['insights', 'المؤشرات', 'chart'], ['more', 'المزيد', 'menu']];
@@ -43,11 +43,11 @@ export function persona() {
   const r = role(), u = session.profile?.unit || null, t = session.profile?.title || '';
   const L = (k, n, i, a = 'any') => [k, n, i, a];
   if (r === 'viewer') return { key: 'exec', label: 'مساحة القيادة', sub: t || 'القيادة والاطلاع', icon: 'star', unit: null,
-    main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('ask', 'اسأل المنصة', 'chat', ['admin', 'viewer']), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('gov', 'الحوكمة والإجراءات', 'shieldok', 'ops'), L('standards', 'المعايير والمواد المعتمدة', 'stamp'), L('library', 'المكتبة والأدلة', 'book'), L('report', 'التقارير والتحليلات', 'chart', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('map', 'الخريطة', 'map', 'read')] };
+    main: [L('exec', 'نظرة عامة', 'sparkle', 'read'), L('ask', 'اسأل المنصة', 'chat', ['admin', 'viewer', 'engineer']), L('tsd', 'الإدارة الحية', 'dash', 'ops'), L('dashboard', 'المشاريع', 'folder', 'read'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('units', 'الأقسام الثمانية', 'building', 'ops'), L('gov', 'الحوكمة والإجراءات', 'shieldok', 'ops'), L('standards', 'المعايير والمواد المعتمدة', 'stamp'), L('library', 'المكتبة والأدلة', 'book'), L('report', 'التقارير والتحليلات', 'chart', 'read'), L('briefs', 'العروض التنفيذية', 'print', 'read'), L('map', 'الخريطة', 'map', 'read')] };
   if (r === 'admin') return { key: 'admin', label: 'مساحة مدير النظام', sub: t || 'إدارة المنصة', icon: 'cog', unit: u || 'PRJ',
-    main: [L('today', 'يومي', 'sun', 'read'), L('ask', 'اسأل المنصة', 'chat', ['admin', 'viewer']), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('myupdate', 'التحديث الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
+    main: [L('today', 'يومي', 'sun', 'read'), L('ask', 'اسأل المنصة', 'chat', ['admin', 'viewer', 'engineer']), L('exec', 'نظرة القيادة', 'sparkle', 'read'), L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('myupdate', 'التحديث الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
   if (r === 'engineer') return { key: 'eng', label: 'مساحة مهندس المشاريع', sub: t || 'قسم المشاريع', icon: 'prj', unit: 'PRJ',
-    main: [L('today', 'يومي', 'sun', 'read'), L('myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('me', 'إنجازاتي', 'users', ['engineer', 'clerk'])] };
+    main: [L('today', 'يومي', 'sun', 'read'), L('myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']), L('ask', 'اسأل المنصة', 'chat', ['admin', 'viewer', 'engineer']), L('quality', 'جودة البيانات', 'check', 'read'), L('insights', 'مؤشرات المحفظة', 'chart', 'read'), L('ops', 'البلاغات والطلبات', 'inbox'), L('me', 'إنجازاتي', 'users', ['engineer', 'clerk'])] };
   if (r === 'finance') return { key: 'fin', label: 'مساحة المالية', sub: t || 'المستخلصات والصرف', icon: 'coins', unit: null,
     main: [L('payments', 'المستخلصات', 'coins', 'read'), L('projects', 'المشاريع', 'folder', 'read'), L('today', 'يومي', 'sun', 'read')] };
   if (r === 'clerk') return { key: 'clerk', label: 'المساحة الإدارية', sub: t || 'المستندات والمتابعة', icon: 'doc', unit: null,
@@ -259,6 +259,7 @@ async function route() {
     else if (parts[0] === 'drawings') { const { mountDrawingsAll } = await import('./docs.js'); await mountDrawingsAll(m, params); }
     else if (parts[0] === 'performance') { const pf = await import('./perf.js'); if (parts[1]) await pf.mountPerson(m, parts[1], params); else await pf.mountPerformance(m, params); }
     else if (parts[0] === 'myupdate') { const { mountMyUpdate } = await import('./workbench.js'); await mountMyUpdate(m, params); }
+    else if (parts[0] === 'qr') { const { mountQR } = await import('./qr.js'); await mountQR(m, params); }
     else if (parts[0] === 'ask') { const { mountAsk } = await import('./ask.js'); await mountAsk(m, params); }
     else if (parts[0] === 'insights') { const { mountInsights } = await import('./insights.js'); await mountInsights(m, params); }
     else if (parts[0] === 'quality') { const { mountQuality } = await import('./workbench.js'); await mountQuality(m, params); }

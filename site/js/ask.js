@@ -3,7 +3,7 @@
 import { sb, session, role, q, today } from './api.js';
 import { $, $$, esc, money, ico } from './ui.js';
 
-export const ASK_ROLES = ['admin', 'viewer'];
+export const ASK_ROLES = ['admin', 'viewer', 'engineer'];
 export const canAsk = () => ASK_ROLES.includes(role());
 const S = { msgs: [], busy: false }; // المحادثة تبقى أثناء الجلسة عند التنقل بين الصفحات
 const SUGG = ['ملخص وضع المشاريع الآن', 'ما المشاريع المتأخرة عن المخطط ولماذا؟', 'كيف تقدّم الإنجاز خلال آخر شهر؟', 'التزام مديري المشاريع بالتحديث الأسبوعي', 'أين تتركز قيمة المشاريع حسب المنشأة؟', 'كيف أطلب تركيب مكيف؟'];
@@ -47,13 +47,13 @@ function lineSvg(R) {
 }
 
 export async function mountAsk(root, params) {
-  if (!canAsk()) { root.innerHTML = '<div class="empty-boq">«اسأل المنصة» متاح حالياً للقيادة ومدراء النظام.</div>'; return; }
-  const isAdm = role() === 'admin';
+  if (!canAsk()) { root.innerHTML = '<div class="empty-boq">«اسأل المنصة» غير متاح لدورك حالياً.</div>'; return; }
+  const isAdm = role() === 'admin', isEng = role() === 'engineer';
   const draw = () => {
     root.innerHTML = `<div class="ask">
       <div class="ak-head"><div class="ak-logo">${ico('sparkle')}</div><div><h1>اسأل المنصة</h1><p>اسأل، اطلب تقريراً أو خطاباً أو جدول كميات، أو كلّفه بإجراء — وأنت تؤكّد قبل أي تنفيذ.</p></div>
         <span class="sp"></span><button type="button" class="btn sm" id="akHist">${ico('clock')} المحادثات</button>${S.msgs.length ? `<button type="button" class="btn sm" id="akNew">محادثة جديدة</button>` : ''}</div>
-      <div class="ak-log" id="akLog">${S.msgs.length ? S.msgs.map(msgHtml).join('') : `${briefHtml()}<div class="ak-empty"><p>جرّب:</p><div class="ak-sugg">${(isAdm ? SUGG.concat(SUGG_ACT) : SUGG).map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`}
+      <div class="ak-log" id="akLog">${S.msgs.length ? S.msgs.map(msgHtml).join('') : `${briefHtml()}<div class="ak-empty"><p>جرّب:</p><div class="ak-sugg">${(isEng ? SUGG_ENG : isAdm ? SUGG.concat(SUGG_ACT) : SUGG).map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`}
       ${S.busy ? `<div class="ak-msg bot"><div class="ak-typing"><i></i><i></i><i></i><span>${esc(S.busyText || 'يجمع البيانات ويحللها…')}</span></div></div>` : ''}</div>
       <form class="ak-in" id="akForm"><textarea id="akQ" rows="1" placeholder="${matchMedia('(max-width:900px)').matches ? 'اكتب سؤالك أو طلبك…' : 'اسأل أو اطلب… مثل: أنشئ مهمة لكل مشروع بلا تحديث، أو اكتب خطاباً للمقاول'}" ${S.busy ? 'disabled' : ''}></textarea><button class="ak-send" ${S.busy ? 'disabled' : ''} aria-label="إرسال">${ico('send')}</button></form>
       <p class="ak-foot">الأرقام من قاعدة بيانات المنصة بصلاحياتك. لا يُنفَّذ أي إجراء إلا بضغطك «تأكيد».<span id="akUse"></span></p></div>`;
@@ -61,9 +61,9 @@ export async function mountAsk(root, params) {
   };
   // ===== الموجز التنفيذي الأسبوعي =====
   function briefHtml() {
-    const B = S.brief; if (B === undefined) return '<div class="ak-brief skel"><div class="ak-typing"><i></i><i></i><i></i><span>يحمّل موجز الأسبوع…</span></div></div>';
+    if (isEng) return ''; const B = S.brief; if (B === undefined) return '<div class="ak-brief skel"><div class="ak-typing"><i></i><i></i><i></i><span>يحمّل موجز الأسبوع…</span></div></div>';
     if (!B) return '';
-    return `<div class="ak-brief"><div class="ak-bh"><span class="ak-logo sm">${ico('calendar')}</span><div><b>الموجز التنفيذي الأسبوعي</b><small>أسبوع ${esc(B.wk)}</small></div><span class="sp"></span><button type="button" class="btn sm" data-bpdf>${ico('print')} PDF</button></div>
+    return `<div class="ak-brief"><div class="ak-bh"><span class="ak-logo sm">${ico('calendar')}</span><div><b>الموجز التنفيذي الأسبوعي</b><small>أسبوع ${esc(B.wk)}</small></div><span class="sp"></span>${isAdm ? `<button type="button" class="btn sm" data-bshare>${ico('link')} رابط للمشاركة</button>` : ''}<button type="button" class="btn sm" data-bpdf>${ico('print')} PDF</button></div>
       <div class="ak-ans">${md(B.text)}</div>${(B.views || []).map((v, i) => viewHtml(v, 'b:' + i)).join('')}</div>`;
   }
   async function loadBrief() {
@@ -144,6 +144,7 @@ export async function mountAsk(root, params) {
       exportTable(v.title || 'اسأل المنصة', 'البيانات', cols.map(k => ({ h: COLS[k] || k, k, w: k === 'name' ? 40 : 16, t: k === 'value' ? 'money' : undefined })), v.rows, { title: v.title, subtitle: 'من «اسأل المنصة» — ' + new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn') }); });
     $$('[data-copy]', root).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(S.msgs[+b.dataset.copy].content); b.textContent = 'نُسخ ✓'; } catch (e) { } });
     $$('[data-pdf]', root).forEach(b => b.onclick = () => { const m = S.msgs[+b.dataset.pdf]; toPdf('اسأل المنصة', S.msgs[+b.dataset.pdf - 1]?.content || '', m.content, m.views); });
+    const bsh = $('[data-bshare]', root); if (bsh) bsh.onclick = () => shareBrief(S.brief);
     const bp = $('[data-bpdf]', root); if (bp) bp.onclick = () => toPdf('الموجز التنفيذي الأسبوعي — ' + S.brief.wk, '', S.brief.text, S.brief.views);
     const D = id => { const [mi, di] = id.split(':').map(Number); return S.msgs[mi].docs[di]; };
     $$('[data-dpdf]', root).forEach(b => b.onclick = () => docPdf(D(b.dataset.dpdf)));
@@ -181,13 +182,25 @@ export async function mountAsk(root, params) {
     openDoc({ win, title: d.title, body, css: PCSS + `.lt{font-size:12pt;line-height:2}.lt-meta{display:flex;justify-content:space-between;color:#5B6B7A;font-size:10pt;margin-bottom:18px}.lt-to{font-size:13pt}.lt-to span{margin-inline-start:40px}.lt-sub{background:#F3F5F8;padding:6px 12px;border-radius:6px}.lt-h{font-size:17pt;margin-bottom:12px}.lt-sign{margin-top:36px;margin-inline-start:auto;width:fit-content;text-align:center;font-weight:700;color:#153E5C}` });
   }
   draw();
-  if (!S.msgs.length || params?.get?.('brief')) loadBrief();
+  if (!isEng && (!S.msgs.length || params?.get?.('brief'))) loadBrief();
   if (params?.get?.('brief')) { S.msgs = []; S.chatId = null; window.history.replaceState(null, '', '#/ask'); }
   const q0 = params?.get?.('q'); if (q0) { window.history.replaceState(null, '', '#/ask'); send(q0); }
 }
 
 const DOCK = { letter: 'خطاب', minutes: 'محضر', memo: 'مذكرة', report: 'تقرير' };
 const ACTICO = { create_task: 'check', send_message: 'chat', add_note: 'edit', set_status: 'flag', create_boq: 'coins', create_brief: 'print' };
+const SUGG_ENG = ['ملخص مشاريعي الآن', 'وش المتأخر عندي عن المخطط؟', 'أي مشاريعي ما حدّثتها من فترة؟', 'اكتب خطاباً رسمياً للمقاول عن تأخر الأعمال في مشروعي', 'وش إجراء استلام المشروع ابتدائياً؟'];
+// مشاركة الموجز برابط عام (للقيادة بلا حساب) — يُحفظ إصداراً مجمّداً في التقارير المشاركة ويعمل 30 يوماً
+async function shareBrief(B) {
+  if (!B) return; const { modal, toast, err } = await import('./ui.js');
+  const t = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+  try { await q(sb.from('shared_reports').insert({ token: t, title: 'الموجز التنفيذي الأسبوعي — أسبوع ' + B.wk, data: { kind: 'brief', wk: B.wk, text: B.text, views: B.views || [] }, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), created_by: session.user.id })); }
+  catch (e) { return err(e); }
+  const url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'r.html?t=' + t;
+  try { await navigator.clipboard.writeText(url); } catch (e) { }
+  modal(`<p class="m0">رابط الموجز جاهز ونُسخ — يفتح بلا حساب لمدة 30 يوماً، ويستطيع المستلم كتابة ملاحظة تصلك.</p><input class="mt8" value="${esc(url)}" dir="ltr" readonly onclick="this.select()" style="width:100%"><div class="btnrow end mt10"><a class="btn" href="https://wa.me/?text=${encodeURIComponent('الموجز التنفيذي الأسبوعي لمحفظة المشاريع: ' + url)}" target="_blank" rel="noopener">واتساب</a><button type="button" class="btn primary" data-x>تم</button></div>`, { title: 'مشاركة الموجز' });
+  toast('نُسخ الرابط');
+}
 const SUGG_ACT = ['أنشئ مهمة تحديث لكل مشروع تحت التنفيذ بلا تحديث منذ 14 يوماً', 'اكتب خطاباً رسمياً لمقاول أكثر مشروع متأخر عن المخطط', 'جهّز عرضاً تنفيذياً للمشاريع المتأخرة', 'اقترح مسودة جدول كميات مقطوعية لتطوير مدخل رئيسي في مستشفى'];
 
 // صندوق السؤال السريع (يُدرج في نظرة القيادة ولوحة الإدارة)

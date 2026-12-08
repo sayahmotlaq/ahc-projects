@@ -23,7 +23,7 @@ const todayISO = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10
 const norm = (s: unknown) => String(s ?? "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/^م\.\s*/, "").trim().toLowerCase();
 
 class Ctx {
-  sb: SupabaseClient; ds: Record<string, { label: string; rows: Row[]; cols: string[] }> = {}; n = 0; views: unknown[] = []; actions: Row[] = []; docs: Row[] = []; actSeq = 0; role = ""; me = ""; private U?: Row[];
+  sb: SupabaseClient; ds: Record<string, { label: string; rows: Row[]; cols: string[] }> = {}; n = 0; views: unknown[] = []; actions: Row[] = []; docs: Row[] = []; actSeq = 0; role = ""; me = ""; mineOnly = false; private U?: Row[];
   async people() { if (!this.U) this.U = (await this.sb.from("profiles").select("id,full_name,role")).data ?? []; return this.U; }
   findUser(n: unknown) { const q = norm(n); if (!q) return null; return (this.U ?? []).find(u => norm(u.full_name) === q) ?? (this.U ?? []).find(u => norm(u.full_name).includes(q) || q.includes(norm(u.full_name))) ?? null; }
   findProject(P: Row[], v: unknown) { const q = norm(v); if (!q) return null; return P.find(x => String(x.id) === String(v)) ?? P.find(x => norm(x.ref) === q) ?? P.find(x => norm(x.name) === q) ?? P.find(x => norm(x.name).includes(q)) ?? P.find(x => q.split(/\s+/).filter(w => w.length > 1).every(w => norm(x.name).includes(w))) ?? null; }
@@ -48,6 +48,7 @@ class Ctx {
         _value: num(x.contract_value) || num(x.budget), _gap: stage === "execution" ? gap : null, _late: late, _behind: stage === "execution" && gap >= 10,
         _stale: !FINISHED.includes(stage) && (days(last) ?? 999) > 14, _last: last, _lastDays: days(last) };
     });
+    if (this.mineOnly) this.P = this.P.filter(p => String(p.engineer_id) === this.me);
     return this.P;
   }
   pick(P: Row[], a: Row) {
@@ -245,6 +246,97 @@ async function weeklyBrief(c: Ctx, admin: SupabaseClient, model: string, prof: R
   return { brief: saved ?? { wk, text, views }, usage: { cost: Math.round(cost * 10000) / 10000, month: Math.round((spent + cost) * 100) / 100, budget } };
 }
 
+// ===== أدوات العمل اليومي: التحديث بالكلام، قارئ المستندات، مطابقة المنشآت =====
+// استدعاء واحد مُلزَم بأداة (tool_choice) فيعود ناتج منظّم يُتحقق منه هنا، والمستخدم يؤكّد في الواجهة قبل أي حفظ
+const DOC_CATS = ["contract", "site_handover", "initial_handover", "final_handover", "bank_guarantee", "insurance", "letter_in", "letter_out", "change_order", "extension", "minutes", "other"];
+const DATE_D = "تاريخ بصيغة YYYY-MM-DD كما هو في المستند؛ إن كان هجرياً أضف H في آخره (مثل 1448-06-15H). فارغ إن لم يرد.";
+async function oneShot(model: string, system: string, content: unknown, tool: Row, maxTok = 3000) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": AKEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model, max_tokens: maxTok, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content }] }) });
+  const res = await r.json();
+  if (!r.ok) { console.error("anthropic", r.status, JSON.stringify(res).slice(0, 400)); throw new Error("anthropic " + r.status); }
+  const us = res.usage ?? {}, pr = PRICE[model] ?? PRICE["claude-sonnet-5-5"];
+  const cost = (num(us.input_tokens) * pr[0] + num(us.output_tokens) * pr[1] + num(us.cache_creation_input_tokens) * pr[2] + num(us.cache_read_input_tokens) * pr[3]) / 1e6;
+  return { input: ((res.content ?? []) as Row[]).find(b => b.type === "tool_use")?.input as Row ?? {}, us, cost };
+}
+const clampPct = (v: unknown) => v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Math.max(0, Math.min(100, Math.round(Number(v))));
+const pline = (p: Row) => `${p.id} | ${p.name} | ${p._fac} | ${STAGE[String(p.stage)] ?? p.stage} | المقاول: ${p.contractor || "—"} | الفعلي ${num(p.progress_actual)}% | المخطط ${num(p.progress_planned)}% | ${p.status_note || "منتظم"}`;
+
+async function toolMode(mode: string, body: Row, c: Ctx, admin: SupabaseClient, model: string, spent: number, budget: number) {
+  let out: Row = {}, cost = 0, us: Row = {}, label = "";
+  if (mode === "update") {
+    const text = String(body.text ?? "").trim().slice(0, 4000); if (!text) return { error: "empty", message: "اكتب أو تكلّم عن مشاريعك أولاً." };
+    c.mineOnly = c.role !== "admin";
+    const P = (await c.projects()).filter(p => ["execution", "handover", "award", "onhold"].includes(String(p.stage)) && (!body.engineer || String(p.engineer_id) === String(body.engineer)));
+    if (!P.length) return { updates: [], unmatched: [text], note: "لا توجد مشاريع تحت التنفيذ مسندة إليك." };
+    const tool = { name: "propose_updates", description: "التحديثات المستخرجة من كلام المهندس، مشروعاً مشروعاً.",
+      input_schema: { type: "object", properties: {
+        updates: { type: "array", items: { type: "object", properties: {
+          project_id: { type: "string", description: "المعرّف من القائمة" },
+          progress_actual: { type: ["number", "null"], description: "نسبة الإنجاز الفعلي إن ذكرها صراحة أو تقريباً (نص=50، ربع=25، قارب النهاية≈90). null إن لم يذكر نسبة." },
+          progress_planned: { type: ["number", "null"], description: "المخطط إن ذكره صراحة فقط، وإلا null" },
+          status: { type: "string", enum: ["unchanged", "منتظم", "متأخر", "متعثر"], description: "متأخر عند ذكر تأخير، متعثر عند توقف أو مشكلة كبيرة، منتظم عند قوله ماشي/على الخطة، وإلا unchanged" },
+          note: { type: "string", description: "ما تم هذا الأسبوع والخطوة التالية بصياغة مهنية مختصرة بالعربية الفصحى (سطر أو سطران)، بلا اختراع" },
+          quote: { type: "string", description: "العبارة من كلام المهندس التي استُخرج منها التحديث" },
+          unsure: { type: "boolean", description: "true إن كانت مطابقة المشروع غير مؤكدة" } }, required: ["project_id", "status", "note"] } },
+        unmatched: { type: "array", items: { type: "string" }, description: "أجزاء من الكلام لم تُطابق أي مشروع" } }, required: ["updates"] } };
+    const r = await oneShot(model, `أنت مساعد يحوّل كلام مهندس مشاريع (قد يكون بلهجة سعودية عامية أو منقولاً من الصوت بأخطاء إملائية) إلى تحديثات أسبوعية منظمة لمشاريعه في منصة تجمع الأحساء الصحي. اليوم ${todayISO()}.
+القواعد: طابق كل جزء بمشروع من القائمة بالاسم أو المنشأة أو المقاول (الأسماء قد تُذكر مختصرة: «النعيم»، «مولد العيون»). لا تُدرج مشروعاً لم يُذكر. لا تخترع نسباً. إن ذكر أن مشروعاً «ما تغير» أو «نفس الأسبوع الماضي» فأدرجه بـ status=unchanged وnote «لا تغيير هذا الأسبوع».`,
+      `المشاريع (المعرّف | الاسم | المنشأة | المرحلة | المقاول | الحالي):\n${P.map(pline).join("\n")}\n\nكلام المهندس:\n«${text}»`, tool, 3000);
+    ({ cost, us } = r); label = "[تحديث بالكلام] " + text.slice(0, 300);
+    const ids = new Set(P.map(p => String(p.id)));
+    const updates = ((r.input.updates ?? []) as Row[]).filter(x => ids.has(String(x.project_id))).map(x => { const p = P.find(q => String(q.id) === String(x.project_id))!;
+      return { project_id: p.id, name: p.name, progress_actual: clampPct(x.progress_actual), progress_planned: clampPct(x.progress_planned), status: ["منتظم", "متأخر", "متعثر"].includes(String(x.status)) ? x.status : null,
+        note: String(x.note ?? "").slice(0, 400), quote: String(x.quote ?? "").slice(0, 300), unsure: !!x.unsure, was: { actual: num(p.progress_actual), planned: num(p.progress_planned), status: p.status_note || "منتظم" } }; });
+    out = { updates, unmatched: ((r.input.unmatched ?? []) as unknown[]).map(String).slice(0, 10) };
+  } else if (mode === "scan") {
+    const f = (body.file ?? {}) as Row, data = String(f.data ?? ""), type = String(f.type ?? "");
+    if (!data || data.length > 9_000_000) return { error: "file", message: "الملف كبير جداً أو فارغ (الحد ~6 م.ب). صوّر الصفحات الأساسية فقط." };
+    if (!/^image\/(jpeg|png|webp)$|^application\/pdf$/.test(type)) return { error: "file", message: "الصيغ المدعومة: صورة (JPG/PNG) أو PDF." };
+    const P = (await c.projects()).filter(p => p.stage !== "cancelled");
+    const block = type === "application/pdf" ? { type: "document", source: { type: "base64", media_type: type, data } } : { type: "image", source: { type: "base64", media_type: type, data } };
+    const tool = { name: "extract_document", description: "بيانات المستند الرسمي المقروء.",
+      input_schema: { type: "object", properties: {
+        category: { type: "string", enum: DOC_CATS, description: "contract عقد، site_handover محضر تسليم موقع، initial_handover محضر استلام ابتدائي، final_handover محضر استلام نهائي، bank_guarantee ضمان بنكي، insurance وثيقة تأمين، letter_in خطاب وارد، letter_out خطاب صادر، change_order أمر تغيير، extension تمديد مدة، minutes محضر/وثيقة أخرى" },
+        title: { type: "string", description: "عنوان مختصر واضح للمستند بالعربية" },
+        doc_no: { type: "string" }, doc_date: { type: "string", description: DATE_D }, party: { type: "string", description: "الجهة المصدرة أو المرسل إليه" },
+        project_id: { type: "string", description: "معرّف المشروع المطابق من القائمة، أو فارغ إن لم يطابق أي مشروع" },
+        project_text: { type: "string", description: "اسم المشروع كما ورد في المستند" }, match: { type: "string", enum: ["high", "medium", "low", "none"] },
+        facility: { type: "string", description: "المنشأة كما وردت" }, contractor: { type: "string" },
+        amount: { type: ["number", "null"], description: "المبلغ بالريال (قيمة العقد/الضمان/أمر التغيير) قبل الضريبة إن أمكن التمييز" },
+        days: { type: ["integer", "null"], description: "مدة التمديد أو مدة العقد بالأيام" },
+        start_date: { type: "string", description: "تاريخ المباشرة/تسليم الموقع. " + DATE_D }, end_date: { type: "string", description: "تاريخ الانتهاء التعاقدي. " + DATE_D },
+        handover_date: { type: "string", description: "تاريخ الاستلام (ابتدائي/نهائي). " + DATE_D }, expiry_date: { type: "string", description: "انتهاء الضمان أو التأمين. " + DATE_D },
+        duration_days: { type: ["integer", "null"], description: "مدة التنفيذ بالأيام إن وردت (شهر=30)" },
+        remarks: { type: "array", items: { type: "string" }, description: "الملاحظات والنواقص المطلوب استكمالها (لمحاضر الاستلام) كل ملاحظة سطراً مختصراً" },
+        committee: { type: "array", items: { type: "string" }, description: "أسماء أعضاء اللجنة أو الموقعين" },
+        summary: { type: "string", description: "خلاصة المستند في سطرين" },
+        unclear: { type: "array", items: { type: "string" }, description: "ما كان غير واضح في القراءة" } }, required: ["category", "title", "match", "summary"] } };
+    const r = await oneShot(model, `أنت قارئ مستندات رسمية لقسم المشاريع بتجمع الأحساء الصحي (محاضر، عقود، ضمانات، خطابات). اقرأ المستند بدقة واستخرج الحقول كما وردت دون تخمين؛ ما لا يظهر اتركه فارغاً واذكره في unclear. الأرقام بالأرقام الإنجليزية. اليوم ${todayISO()}.`,
+      [block, { type: "text", text: `المشاريع المسجلة (المعرّف | الاسم | المنشأة | المرحلة | المقاول | الحالي):\n${P.map(pline).join("\n")}\n\nاقرأ المستند المرفق وطابقه بمشروع من القائمة إن وُجد (بالاسم أو المنشأة والمقاول معاً).` }], tool, 3000);
+    ({ cost, us } = r); const d = r.input; label = "[قراءة مستند] " + String(d.title ?? "").slice(0, 200);
+    const p = P.find(x => String(x.id) === String(d.project_id ?? ""));
+    out = { doc: { ...d, category: DOC_CATS.includes(String(d.category)) ? d.category : "other", project_id: p ? p.id : null, project_name: p ? p.name : null, match: p ? d.match : "none" } };
+  } else if (mode === "facmatch") {
+    c.mineOnly = c.role !== "admin";
+    const P = (await c.projects()).filter(p => !p.facility_id && !CLOSED.includes(String(p.stage)));
+    if (!P.length) return { matches: [] };
+    const { data: F } = await c.sb.from("facilities").select("id,name").eq("active", true);
+    const tool = { name: "match_facilities", description: "المنشأة المقترحة لكل مشروع.", input_schema: { type: "object", properties: { matches: { type: "array", items: { type: "object", properties: {
+      project_id: { type: "string" }, facility_id: { type: ["integer", "null"], description: "معرّف المنشأة من القائمة، أو null إن لم يتضح" }, multi: { type: "boolean", description: "المشروع يخص عدة منشآت أو جميع المرافق" },
+      reason: { type: "string", description: "سبب الاقتراح باختصار" } }, required: ["project_id", "facility_id", "multi", "reason"] } } }, required: ["matches"] } };
+    const r = await oneShot(model, "تطابق مشاريع تجمع الأحساء الصحي بمنشآتها من اسم المشروع ونص المنشأة المكتوب. انتبه للأخطاء الإملائية والاختصارات (مستفى=مستشفى، الملك فهد=مستشفى الملك فهد بالهفوف). لا تخمّن إن لم يتضح.",
+      `المنشآت (المعرّف | الاسم):\n${(F ?? []).map((x: Row) => `${x.id} | ${x.name}`).join("\n")}\n\nالمشاريع بلا منشأة (المعرّف | الاسم | المنشأة نصاً):\n${P.map(p => `${p.id} | ${p.name} | ${p.facility || "—"}`).join("\n")}`, tool, 4000);
+    ({ cost, us } = r); label = "[مطابقة المنشآت]";
+    const fids = new Set((F ?? []).map((x: Row) => Number(x.id)));
+    out = { matches: ((r.input.matches ?? []) as Row[]).map(m => { const p = P.find(x => String(x.id) === String(m.project_id)); if (!p) return null;
+      const fid = fids.has(Number(m.facility_id)) ? Number(m.facility_id) : null;
+      return { project_id: p.id, name: p.name, facility_text: p.facility || "", facility_id: fid, facility_name: fid ? (F ?? []).find((x: Row) => Number(x.id) === fid)?.name : null, multi: !!m.multi && !fid, reason: String(m.reason ?? "").slice(0, 200) }; }).filter(Boolean) };
+  }
+  await admin.from("ai_usage").insert({ user_id: c.me, model, in_tok: num(us.input_tokens), out_tok: num(us.output_tokens), cost, q: label.slice(0, 500), ok: true });
+  return { ...out, usage: { cost: Math.round(cost * 10000) / 10000, month: Math.round((spent + cost) * 100) / 100, budget } };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return J({ error: "method" }, 405);
@@ -254,23 +346,33 @@ Deno.serve(async (req) => {
   const { data: u } = await user.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
   if (!u?.user) return J({ error: "auth" }, 401);
   const [{ data: prof }, { data: st }] = await Promise.all([admin.from("profiles").select("id,full_name,role,title").eq("id", u.user.id).maybeSingle(), admin.from("settings").select("value").eq("key", "ai").maybeSingle()]);
-  const cfg = (st?.value ?? {}) as { enabled?: boolean; model?: string; budget_usd?: number; roles?: string[] };
-  if (!prof || !(cfg.roles ?? ["admin", "viewer"]).includes(String(prof.role))) return J({ error: "forbidden", message: "المساعد متاح حالياً للقيادة ومدراء النظام." }, 403);
+  const cfg = (st?.value ?? {}) as { enabled?: boolean; model?: string; budget_usd?: number; roles?: string[]; tool_roles?: string[]; user_cap_usd?: number };
+  const body = await req.json().catch(() => ({}));
+  const mode = String(body.mode ?? "chat"), role = String(prof?.role ?? "");
+  const TOOLMODE = ["update", "scan", "facmatch"].includes(mode);
+  const okRole = TOOLMODE ? (cfg.tool_roles ?? ["admin", "engineer"]).includes(role) : (cfg.roles ?? ["admin", "viewer"]).includes(role);
+  if (!prof || !okRole) return J({ error: "forbidden", message: TOOLMODE ? "هذه الخدمة لمهندسي المشاريع ومدراء النظام." : "المساعد غير متاح لدورك حالياً." }, 403);
   if (cfg.enabled === false) return J({ error: "disabled", message: "المساعد موقوف مؤقتاً من الإعدادات." });
   if (!AKEY) return J({ error: "not_configured", message: "المساعد جاهز وينتظر تفعيل مفتاح الخدمة." });
   const month = new Date(); month.setUTCDate(1); month.setUTCHours(0, 0, 0, 0);
-  const { data: used } = await admin.from("ai_usage").select("cost").gte("at", month.toISOString());
+  const { data: used } = await admin.from("ai_usage").select("cost,user_id").gte("at", month.toISOString());
   const spent = (used ?? []).reduce((s: number, r: Row) => s + num(r.cost), 0), budget = Number(cfg.budget_usd ?? 30);
   if (spent >= budget) return J({ error: "budget", message: `بلغ استهلاك المساعد سقف هذا الشهر (${budget}$). يرفعه مدير النظام من الإعدادات.` });
+  // سقف شخصي لغير القيادة ومدراء النظام (مثل المهندسين)
+  if (!["admin", "viewer"].includes(role)) { const mine = (used ?? []).filter((r: Row) => r.user_id === u.user.id).reduce((s: number, r: Row) => s + num(r.cost), 0), cap = Number(cfg.user_cap_usd ?? 3);
+    if (mine >= cap) return J({ error: "budget", message: `بلغت حدّك الشهري من المساعد (${cap}$). يرفعه مدير النظام عند الحاجة.` }); }
 
-  const body = await req.json().catch(() => ({}));
-  if (body.mode === "brief") { const c0 = new Ctx(user); c0.role = String(prof.role); c0.me = String(u.user.id); return J(await weeklyBrief(c0, admin, String(cfg.model ?? "claude-sonnet-5-5"), prof, spent, budget)); }
+  if (mode === "brief" && !["admin", "viewer"].includes(role)) return J({ error: "forbidden", message: "الموجز للقيادة ومدراء النظام." }, 403);
+  if (mode === "brief") { const c0 = new Ctx(user); c0.role = role; c0.me = String(u.user.id); return J(await weeklyBrief(c0, admin, String(cfg.model ?? "claude-sonnet-5-5"), prof, spent, budget)); }
+  if (TOOLMODE) { const c1 = new Ctx(user); c1.role = role; c1.me = String(u.user.id);
+    try { return J(await toolMode(mode, body, c1, admin, String(cfg.model ?? "claude-sonnet-5-5"), spent, budget)); }
+    catch (e) { console.error(mode, e); return J({ error: "failed", message: "تعذّرت القراءة الآن. حاول مرة أخرى." }); } }
   const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12).map((m: Row) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content ?? "").slice(0, 4000) })).filter((m: Row) => m.content);
   if (!hist.length || hist[hist.length - 1].role !== "user") return J({ error: "empty" }, 400);
   const model = String(cfg.model ?? "claude-sonnet-5-5");
-  const c = new Ctx(user); c.role = String(prof.role); c.me = String(u.user.id);
-  const roleAr: Record<string, string> = { admin: "مدير النظام", viewer: "القيادة التنفيذية" };
-  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[String(prof.role)] || prof.role }), cache_control: { type: "ephemeral" } }];
+  const c = new Ctx(user); c.role = role; c.me = String(u.user.id); c.mineOnly = role === "engineer";
+  const roleAr: Record<string, string> = { admin: "مدير النظام", viewer: "القيادة التنفيذية", engineer: "مدير مشروع" };
+  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[role] || role }) + (role === "engineer" ? "\n- المستخدم مدير مشروع: الأدوات تعيد مشاريعه هو فقط، فأجب عنها ووجّهه لتحديثها. لا تجهّز إجراءات (propose_action)؛ المستندات متاحة." : ""), cache_control: { type: "ephemeral" } }];
   const tools = TOOLS.map((t, i) => i === TOOLS.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t);
   const messages: Row[] = hist.map((m: Row) => ({ ...m }));
   const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let text = "", ok = true;

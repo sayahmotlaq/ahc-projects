@@ -34,6 +34,7 @@ async function load(pin) {
   if (data?.error === 'pin') return showPin(!!pin);
   if (data?.error) return showErr(data.error === 'expired' ? 'انتهت صلاحية هذا الرابط' : 'الرابط غير صالح', data.error === 'expired' ? 'اطلب رابطاً محدّثاً من قسم المشاريع.' : 'تأكد من الرابط كاملاً، أو اطلب رابطاً جديداً من قسم المشاريع.');
   R = data; D = data.data; document.title = `${R.title} — ${dAr(R.issued, { year: 'numeric', month: 'long', day: 'numeric' })}`;
+  if (D?.kind === 'brief') return renderBrief();
   render();
 }
 function showErr(h, p) { $('#app').innerHTML = `<div class="xerr"><h2>${esc(h)}</h2><p>${esc(p)}</p></div>`; }
@@ -78,6 +79,38 @@ function render() {
   <button class="fab" id="fab">${I.msg} أرسل ملاحظة</button>
   <div class="ov" id="ov"></div><div class="sheet" id="sheet" role="dialog"><div class="grab"></div><div class="sh"><div style="flex:1;min-width:0"><h3 id="shT"></h3></div><button class="x" id="shX">${I.x}</button></div><div class="sb" id="shB"></div></div>`;
   wire(); motion();
+}
+
+// ---------- الموجز التنفيذي الأسبوعي (من «اسأل المنصة») — نص منسّق + أرقام ورسوم بسيطة
+const mdl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((#\/[^)\s]+)\)/g, '$1');
+function md(t) { const out = []; let list = null;
+  String(t || '').split('\n').forEach(l => { const m = l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)/), h = l.match(/^\s*#{1,4}\s+(.*)/);
+    if (m) { (list ||= []).push(`<li>${mdl(m[1])}</li>`); return; } if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; }
+    if (h) out.push(`<h3>${mdl(h[1])}</h3>`); else if (l.trim()) out.push(`<p>${mdl(l)}</p>`); });
+  if (list) out.push(`<ul>${list.join('')}</ul>`); return out.join(''); }
+function bview(v) {
+  const R = v.rows || []; let b = '';
+  if (v.kind === 'kpis') b = `<div class="bk">${R.map(r => `<div class="${esc(r.tone || '')}"><span>${esc(r.label)}</span><b>${esc(String(r.value))}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>`).join('')}</div>`;
+  else if (v.kind === 'dumbbell') b = `<div class="bdb">${R.filter(r => r.planned != null || r.actual != null).map(r => { const a = Math.round(+r.actual || 0), p = Math.round(+r.planned || 0), g = p - a;
+      return `<div class="bdr"><span class="n">${esc(r.name)}</span><span class="t"><i class="${g >= 10 ? 'b' : ''}" style="width:${a}%"></i><em style="right:calc(${p}% - 1px)"></em></span><b class="${g >= 10 ? 'bad' : ''}">${a}% / ${p}%</b></div>`; }).join('')}</div><p class="blg">الشريط: الفعلي · العلامة: المخطط</p>`;
+  else if (v.kind === 'bar' || v.kind === 'line') { const k = v.kind === 'line' ? 'actual' : (v.metric && R.some(r => r[v.metric] != null) ? v.metric : R.some(r => r.value) ? 'value' : 'count'); const mx = Math.max(1, ...R.map(r => Math.abs(+r[k] || 0)));
+    b = `<div class="bbr">${R.map(r => `<div><span class="n">${esc(r.name ?? r.week ?? '')}</span><span class="t"><i style="width:${Math.max(2, Math.abs(+r[k] || 0) / mx * 100)}%"></i></span><b>${k === 'value' ? mln(+r[k] || 0) : esc(String(r[k] ?? '—'))}${/pct|actual/.test(k) ? '%' : ''}</b></div>`).join('')}</div>`; }
+  else return '';
+  return `<section class="sec in"><h2>${esc(v.title || '')}</h2><div class="card bcard">${b}</div></section>`;
+}
+function renderBrief() {
+  $('#app').innerHTML = `
+  <div class="top" id="top"><div class="in"><img src="assets/logo.png" alt=""><div class="t"><b>${esc(R.title)}</b><small>تجمع الأحساء الصحي · ${dFull(R.issued)}</small></div><button class="ibtn" id="prn" title="طباعة / PDF">${I.print}</button></div></div>
+  <div class="wrap">
+    <header class="hero in"><h1>الموجز التنفيذي الأسبوعي</h1><p class="sub">إدارة الخدمات الفنية — قسم المشاريع</p><div class="meta"><span>الأسبوع <b>${esc(D.wk || '')}</b></span><span>تاريخ الإصدار <b>${dFull(R.issued)}</b></span></div></header>
+    ${(D.views || []).filter(v => v.kind === 'kpis').map(bview).join('')}
+    <section class="sec in"><div class="card brief">${md(D.text)}</div></section>
+    ${(D.views || []).filter(v => v.kind !== 'kpis').map(bview).join('')}
+    <footer class="foot">صدر من منصة إدارة الخدمات الفنية — تجمع الأحساء الصحي بتاريخ <b>${dFull(R.issued)}</b>. الأرقام كما كانت وقت الإصدار.<br>© 2026 حقوق النشر محفوظة لتجمع الأحساء الصحي — إدارة الخدمات الفنية</footer>
+  </div>
+  <button class="fab" id="fab">${I.msg} أرسل ملاحظة</button>
+  <div class="ov" id="ov"></div><div class="sheet" id="sheet" role="dialog"><div class="grab"></div><div class="sh"><div style="flex:1;min-width:0"><h3 id="shT"></h3></div><button class="x" id="shX">${I.x}</button></div><div class="sb" id="shB"></div></div>`;
+  wire(); const top = $('#top'); addEventListener('scroll', () => top.classList.toggle('on', scrollY > 30), { passive: true });
 }
 
 // ---------- الحركة (خفيفة: opacity/transform/width فقط)

@@ -12,6 +12,13 @@ jobs:
       DB_URL: ${{ secrets.DB_URL }}
       BACKUP_PASS: ${{ secrets.BACKUP_PASS }}
       BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}
+      SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    services:
+      pgtest:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: restore }
+        ports: ['5433:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Install postgres client
@@ -37,8 +44,9 @@ jobs:
           D=$(date -u +%Y-%m-%d); mkdir -p out
           npm install --silent --no-audit --no-fund pg exceljs
           node scripts/backup_xlsx.mjs "out/ahc-$D.xlsx" "out/ahc-$D.json"
+          mkdir -p raw
           if pg_dump "$DB_URL_RESOLVED" -Fc --no-owner --no-privileges --schema=public -f "out/ahc-$D.dump"; then
-            openssl enc -aes-256-cbc -pbkdf2 -salt -in "out/ahc-$D.dump" -out "out/ahc-$D.dump.enc" -pass env:BACKUP_PASS && rm "out/ahc-$D.dump"
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in "out/ahc-$D.dump" -out "out/ahc-$D.dump.enc" -pass env:BACKUP_PASS && mv "out/ahc-$D.dump" raw/latest.dump
           else echo "pg_dump failed — JSON/XLSX backup only"; rm -f "out/ahc-$D.dump"; fi
           openssl enc -aes-256-cbc -pbkdf2 -salt -in "out/ahc-$D.json" -out "out/ahc-$D.json.enc" -pass env:BACKUP_PASS && rm "out/ahc-$D.json"
           ls -la out
@@ -47,7 +55,16 @@ jobs:
           D=$(date -u +%Y-%m-%d)
           git clone -q "https://x-access-token:${BACKUP_TOKEN}@github.com/sayahmotlaq/ahc-backups.git" bk
           mkdir -p bk/weekly && cp out/* bk/weekly/
+          DB_URL_RESOLVED="${{ steps.db.outputs.url }}" node scripts/backup_files.mjs bk/files || echo "::warning::بعض المرفقات لم تُنسخ"
           cd bk && ls weekly/*.xlsx 2>/dev/null | sort | head -n -12 | xargs -r git rm -q; ls weekly/*.enc 2>/dev/null | sort | head -n -12 | xargs -r git rm -q
           git config user.name backup-bot; git config user.email bot@users.noreply.github.com
           git add -A && git commit -qm "backup $D" && git push -q origin HEAD
           echo "backup $D pushed"
+      - name: Restore test (pg_restore into an empty database and compare row counts)
+        if: always()
+        env:
+          DB_URL_RESOLVED: ${{ steps.db.outputs.url }}
+        run: |
+          if [ ! -f raw/latest.dump ]; then echo "::warning::no dump to test"; exit 0; fi
+          bash scripts/restore_check.sh raw/latest.dump "postgresql://postgres:test@localhost:5433/restore" "$DB_URL_RESOLVED" | tee restore-check.txt
+          echo "### تجربة الاسترجاع" >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"; cat restore-check.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"

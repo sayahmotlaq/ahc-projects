@@ -1,6 +1,7 @@
 // ===== منضدة العمل: «تحديثي الأسبوعي» (تحديث كل المشاريع من شاشة واحدة) + «جودة البيانات» (إكمال الناقص بتحرير مباشر) =====
 import { sb, q, session, isAdmin, canEdit, today, stageOf } from './api.js';
 import { $, $$, esc, money, dateAr, toast, err, ico, parseMoney } from './ui.js';
+import { bindMic, analyzeUpdate, openScan, canSmart, facMatch } from './smart.js';
 
 const ACTIVE = ['study', 'request', 'approval', 'tender', 'award', 'execution', 'handover', 'onhold'];
 const WEEK = 7 * 864e5;
@@ -28,7 +29,7 @@ export async function mountMyUpdate(root, params) {
   if (!canEdit()) { root.innerHTML = '<div class="empty-boq">هذه الصفحة لمهندسي المشاريع</div>'; return; }
   const B = await base();
   let who = isAdmin() ? (params.get('e') || '') : session.user.id;
-  const draft = {};
+  const draft = {}, photos = {}, SM = { text: '', res: null, busy: false };
   const draw = () => {
     const rows = B.projects.filter(p => ['execution', 'handover', 'award', 'onhold'].includes(p.stage) && (!who || p.engineer_id === who) && (isAdmin() || p.engineer_id === session.user.id))
       .sort((a, b) => (a._act || '').localeCompare(b._act || ''));
@@ -37,10 +38,39 @@ export async function mountMyUpdate(root, params) {
     root.innerHTML = `<div class="toolbar"><h1 class="pagetitle">${ico('edit')} تحديثي الأسبوعي</h1><span class="sp"></span><a class="btn" href="#/quality">${ico('check')} جودة البيانات</a></div>
       <div class="wb-hero"><div><b>${done} من ${rows.length}</b><span>مشاريع محدّثة خلال آخر 7 أيام</span></div><div class="wb-ring" style="--p:${pct}"><span>${pct}%</span></div>
       <p>حدّث نسبة الإنجاز والحالة واكتب سطراً عمّا تم، ثم «حفظ الكل». وإن لم يتغير شيء اضغط «لا تغيير» ليُحتسب المشروع محدّثاً.</p></div>
+      ${canSmart() ? smartBox() : ''}
       ${engChips(B.eng, who)}
       ${rows.length ? `<div class="wb-list">${rows.map(row).join('')}</div>` : '<div class="empty-boq">لا توجد مشاريع تحت التنفيذ مسندة إليك</div>'}
       <div class="wb-bar" id="wbBar" hidden><span id="wbN"></span><button class="btn" id="wbUndo">تراجع</button><button class="btn primary" id="wbSave">${ico('check')} حفظ الكل</button></div>`;
-    bind();
+    bind(); refreshBar();
+  };
+  // ===== حدّث بكلامك (كتابة أو صوت) → المساعد يعبّي الخانات وأنت تراجع وتحفظ
+  const smartBox = () => `<div class="sm-box"><div class="sm-h"><span class="ak-logo sm">${ico('sparkle')}</span><div><b>حدّث بكلامك</b><small>اكتب أو تكلّم عن مشاريعك كأنك ترسل رسالة، والمساعد يعبّي الخانات وأنت تراجع ثم «حفظ الكل»</small></div><span class="sp"></span><button type="button" class="btn sm" id="smScan">${ico('camera')} قراءة مستند</button></div>
+    <div class="sm-in"><textarea id="smT" rows="2" placeholder="مثال: النعيم خلصنا صبة السقف وصرنا تقريباً 45٪ ومتأخرين أسبوع بسبب توريد الحديد، ومولد العيون ما تغير شي" ${SM.busy ? 'disabled' : ''}>${esc(SM.text)}</textarea><button type="button" class="sm-mic" id="smMic" aria-label="تحدّث">${ico('mic')}</button></div>
+    <div class="sm-f"><button type="button" class="btn primary" id="smGo" ${SM.busy ? 'disabled' : ''}>${SM.busy ? '<span class="ak-typing sm"><i></i><i></i><i></i></span> يحلّل…' : ico('sparkle') + ' حلّل وعبّئ'}</button><small class="muted" id="smHint"></small></div>
+    ${SM.res ? resHtml(SM.res) : ''}</div>`;
+  const chg = (a, b, suf = '%') => a === null || a === undefined || a === b ? '' : `<span class="sm-c">${b}${suf} ← <b>${a}${suf}</b></span>`;
+  const resHtml = R => { const U = R.updates || [];
+    return `<div class="sm-out">${U.length ? `<div class="sm-oh"><b>فهمت ${U.length} ${U.length === 1 ? 'تحديثاً' : 'تحديثات'}</b><span class="sp"></span><button type="button" class="btn sm primary" id="smApply">${ico('check')} عبّئ المحدد في الخانات</button></div>
+      ${U.map((u, i) => `<label class="sm-u ${u.unsure ? 'unsure' : ''}"><input type="checkbox" data-u="${i}" ${u.unsure ? '' : 'checked'}><div><b>${esc(u.name)}</b>${u.unsure ? '<span class="badge warn">تأكد من المشروع</span>' : ''}
+        <div class="sm-cs">${chg(u.progress_actual, u.was.actual)}${u.progress_planned !== null ? '<span class="muted small">المخطط</span>' + chg(u.progress_planned, u.was.planned) : ''}${u.status && u.status !== u.was.status ? `<span class="sm-c">الحالة ← <b>${esc(u.status)}</b></span>` : ''}</div>
+        ${u.note ? `<p>${esc(u.note)}</p>` : ''}${u.quote ? `<small class="muted">«${esc(u.quote)}»</small>` : ''}</div></label>`).join('')}` : '<p class="muted">لم أتعرف على مشاريع في الكلام — اذكر اسم المشروع أو المنشأة.</p>'}
+      ${(R.unmatched || []).length ? `<div class="alert warn small">${ico('alert')} لم أطابق: ${esc(R.unmatched.join(' · '))}</div>` : ''}${R.usage?.cost ? `<small class="muted">التكلفة ${R.usage.cost}$</small>` : ''}</div>`; };
+  const bindSmart = () => {
+    const ta = $('#smT', root); if (!ta) return;
+    ta.oninput = () => { SM.text = ta.value; }; bindMic($('#smMic', root), ta, $('#smHint', root));
+    $('#smScan', root).onclick = () => openScan();
+    $('#smGo', root).onclick = async () => { const t = ta.value.trim(); if (!t) return ta.focus(); SM.text = t; SM.busy = true; SM.res = null; draw();
+      try { SM.res = await analyzeUpdate(t, isAdmin() ? who : ''); } catch (e) { err(e); } SM.busy = false; draw(); };
+    const ap = $('#smApply', root); if (ap) ap.onclick = () => { let n = 0;
+      $$('[data-u]', root).filter(c => c.checked).forEach(c => { const u = SM.res.updates[+c.dataset.u], p = B.projects.find(x => x.id === u.project_id); if (!p) return; const d = draft[p.id] = draft[p.id] || {};
+        if (u.progress_actual !== null && p.progress_mode !== 'schedule' && u.progress_actual !== Number(p.progress_actual || 0)) d.progress_actual = u.progress_actual;
+        if (u.progress_planned !== null && p.progress_mode !== 'schedule' && u.progress_planned !== Number(p.progress_planned || 0)) d.progress_planned = u.progress_planned;
+        if (u.status) { const sv = u.status === 'منتظم' ? '' : u.status; if (sv !== (p.status_note || '')) d.status_note = sv; }
+        if (u.note) d.note = u.note; if (!Object.keys(d).length) d._same = true; n++; });
+      if (!n) return toast('اختر تحديثاً واحداً على الأقل', 'bad');
+      SM.res = null; SM.text = ''; if (who && isAdmin()) { /* إبقاء التصفية */ } draw();
+      toast(`عُبّئت ${n} ${n === 1 ? 'مشروع' : 'مشاريع'} — راجعها ثم «حفظ الكل»`); root.querySelector('.wb-row.dirty')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   };
   const row = p => {
     const d = draft[p.id] || {}, sched = p.progress_mode === 'schedule';
@@ -55,12 +85,14 @@ export async function mountMyUpdate(root, params) {
         <label class="wb-f"><span>المخطط</span><div class="wb-rng"><input type="range" min="0" max="100" step="1" value="${pp}" data-k="progress_planned" ${sched ? 'disabled' : ''}><input type="number" inputmode="numeric" min="0" max="100" value="${pp}" data-k="progress_planned" ${sched ? 'disabled' : ''}><i>%</i></div></label>
         <label class="wb-f wb-s"><span>الحالة</span><div class="wb-seg">${[['', 'منتظم'], ['متأخر', 'متأخر'], ['متعثر', 'متعثر']].map(([v, t]) => `<button type="button" data-st="${v}" class="${(d.status_note ?? (p.status_note || '')) === v ? 'on' : ''}">${t}</button>`).join('')}</div></label>
         <label class="wb-f wb-n"><span>ما تم هذا الأسبوع / الخطوة التالية</span><input type="text" data-k="note" value="${esc(d.note || '')}" placeholder="مثال: صب سقف الدور الأول، والأسبوع القادم أعمال البلوك"></label>
-        <button type="button" class="btn sm wb-same" ${fresh && !Object.keys(d).length ? 'disabled' : ''}>${ico('check')} لا تغيير</button>
+        <div class="wb-acts"><label class="btn sm wb-ph" title="صورة من الموقع">${ico('camera')} ${photos[p.id] ? 'تغيير الصورة' : 'صورة'}<input type="file" accept="image/*" hidden data-ph></label>
+        <button type="button" class="btn sm wb-same" ${fresh && !Object.keys(d).length ? 'disabled' : ''}>${ico('check')} لا تغيير</button></div>
+        ${photos[p.id] ? `<div class="wb-thumb"><img src="${photos[p.id].url}" alt=""><button type="button" class="x" data-phx title="إزالة">✕</button></div>` : ''}
       </div>${sched ? '<div class="muted small">الإنجاز محسوب من الجدول الزمني — حدّثه من صفحة الجدول</div>' : ''}</div>`;
   };
-  const refreshBar = () => { const n = Object.keys(draft).length; $('#wbBar').hidden = !n; if (n) $('#wbN').textContent = `${n} ${n === 1 ? 'مشروع معدّل' : 'مشاريع معدّلة'} لم تُحفظ`; };
+  const refreshBar = () => { const n = Object.keys(draft).length; if (!$('#wbBar')) return; $('#wbBar').hidden = !n; if (n) $('#wbN').textContent = `${n} ${n === 1 ? 'مشروع معدّل' : 'مشاريع معدّلة'} لم تُحفظ`; };
   const set = (id, k, v) => { const p = B.projects.find(x => x.id === id); const orig = k === 'note' ? '' : k === 'status_note' ? (p.status_note || '') : Number(p[k] || 0);
-    draft[id] = draft[id] || {}; if (v === orig) delete draft[id][k]; else draft[id][k] = v; if (!Object.keys(draft[id]).length) delete draft[id];
+    draft[id] = draft[id] || {}; delete draft[id]._same; if (v === orig) delete draft[id][k]; else draft[id][k] = v; if (!Object.keys(draft[id]).length) delete draft[id];
     root.querySelector(`.wb-row[data-id="${id}"]`).classList.toggle('dirty', !!draft[id]); refreshBar(); };
   const bind = () => {
     $$('.wb-chip', root).forEach(b => b.onclick = () => { if (Object.keys(draft).length && !window.confirm('توجد تعديلات لم تُحفظ، هل تتجاهلها؟')) return; for (const k in draft) delete draft[k]; who = b.dataset.eng; history.replaceState(null, '', '#/myupdate' + (who ? '?e=' + who : '')); draw(); });
@@ -68,8 +100,11 @@ export async function mountMyUpdate(root, params) {
       $$('input[data-k]', r).forEach(i => i.oninput = () => { const k = i.dataset.k; let v = k === 'note' ? i.value.trim() : Math.max(0, Math.min(100, Math.round(toNum(i.value) || 0)));
         if (k !== 'note') $$(`input[data-k="${k}"]`, r).forEach(o => { if (o !== i) o.value = v; }); set(id, k, v); });
       $$('[data-st]', r).forEach(b => b.onclick = () => { $$('[data-st]', r).forEach(x => x.classList.toggle('on', x === b)); set(id, 'status_note', b.dataset.st); });
+      $('[data-ph]', r).onchange = e => { const f = e.target.files[0]; if (!f) return; photos[id] = { file: f, url: URL.createObjectURL(f) }; draft[id] = draft[id] || {}; draft[id]._photo = true; draw(); };
+      const px = $('[data-phx]', r); if (px) px.onclick = () => { delete photos[id]; if (draft[id]) { delete draft[id]._photo; if (!Object.keys(draft[id]).length) delete draft[id]; } draw(); };
       $('.wb-same', r).onclick = async e => { e.target.disabled = true; try { await save({ [id]: { _same: true } }); } catch (x) { e.target.disabled = false; } };
     });
+    bindSmart();
     if ($('#wbSave')) { $('#wbSave').onclick = () => save(draft); $('#wbUndo').onclick = () => { for (const k in draft) delete draft[k]; draw(); }; }
   };
   const save = async set => {
@@ -83,8 +118,10 @@ export async function mountMyUpdate(root, params) {
         if (upd.progress_actual !== undefined) parts.push(`الإنجاز الفعلي ${upd.progress_actual}%`);
         if (upd.progress_planned !== undefined) parts.push(`المخطط ${upd.progress_planned}%`);
         if (d.status_note !== undefined) parts.push(`الحالة: ${d.status_note || 'منتظم'}`);
-        const body = d._same ? 'تحديث أسبوعي: لا تغيير على حالة المشروع' : 'تحديث أسبوعي — ' + parts.join(' · ');
-        const { error } = await sb.from('project_updates').insert({ project_id: id, kind: 'note', body, happened_on: today(), created_by: session.user.id }); if (error) throw error;
+        if (d._photo && photos[id]) parts.push('صورة من الموقع مرفقة');
+        const body = d._same && !parts.length ? 'تحديث أسبوعي: لا تغيير على حالة المشروع' : 'تحديث أسبوعي — ' + parts.join(' · ');
+        const { data: ins, error } = await sb.from('project_updates').insert({ project_id: id, kind: 'note', body, happened_on: today(), created_by: session.user.id }).select('id').single(); if (error) throw error;
+        if (d._photo && photos[id]) { try { const { uploadAttachment } = await import('./attach.js'); await uploadAttachment(photos[id].file, 'pupd:' + ins.id, id); delete photos[id]; } catch (x) { err(x); } }
         p._act = new Date().toISOString(); delete draft[id]; }
       toast(ids.length === 1 ? 'تم حفظ التحديث' : `تم حفظ ${ids.length} تحديثات`); draw();
     } catch (e) { err(e); if (btn) btn.disabled = false; }
@@ -110,14 +147,14 @@ export const requiredOf = p => RULES.filter(([, , when]) => when(p.stage));
 export function qualityScore(projects) { let req = 0, ok = 0; projects.forEach(p => { const r = requiredOf(p); req += r.length; ok += r.length - missingOf(p).length; }); return req ? Math.round(ok / req * 100) : 100; }
 
 export async function mountQuality(root, params) {
-  const B = await base();
+  let B = await base();
   let who = params.get('e') || (isAdmin() ? '' : session.user.id), onlyMissing = params.get('all') !== '1';
   const draw = () => {
     const pool = B.projects.filter(p => !who || p.engineer_id === who);
     const rows = pool.filter(p => !onlyMissing || missingOf(p).length).sort((a, b) => missingOf(b).length - missingOf(a).length || a.name.localeCompare(b.name, 'ar'));
     const sc = qualityScore(pool), miss = pool.reduce((a, p) => a + missingOf(p).length, 0);
     const byField = RULES.map(([k, n]) => [n, pool.filter(p => missingOf(p).some(m => m[0] === k)).length]).filter(x => x[1]);
-    root.innerHTML = `<div class="toolbar"><h1 class="pagetitle">${ico('check')} جودة البيانات</h1><span class="sp"></span>${canEdit() ? `<a class="btn" href="#/myupdate">${ico('edit')} تحديثي الأسبوعي</a>` : ''}</div>
+    root.innerHTML = `<div class="toolbar"><h1 class="pagetitle">${ico('check')} جودة البيانات</h1><span class="sp"></span>${canSmart() && pool.some(p => missingOf(p).some(m => m[0] === 'facility_id') && mine(p)) ? `<button class="btn primary" id="qFac">${ico('sparkle')} اقتراح المنشآت تلقائياً</button>` : ''}${canEdit() ? `<a class="btn" href="#/myupdate">${ico('edit')} تحديثي الأسبوعي</a>` : ''}</div>
       <div class="wb-hero"><div><b>${miss ? miss + ' حقلاً ناقصاً' : 'البيانات مكتملة'}</b><span>في ${pool.length} مشروعاً نشطاً — المؤشرات والتقارير تُبنى على هذه الحقول</span></div><div class="wb-ring" style="--p:${sc}"><span>${sc}%</span></div>
       <div class="wb-miss">${byField.map(([n, c]) => `<span class="wb-mchip">${esc(n)} <b>${c}</b></span>`).join('')}</div></div>
       ${engChips(B.eng, who)}
@@ -146,6 +183,7 @@ export async function mountQuality(root, params) {
   const bindQ = () => {
     $$('.wb-chip', root).forEach(b => b.onclick = () => { who = b.dataset.eng; draw(); });
     $('#qOnly').onchange = e => { onlyMissing = e.target.checked; draw(); };
+    const qf = $('#qFac', root); if (qf) qf.onclick = () => facMatch(async () => { B = await base(); draw(); });
     $$('.wb-val', root).forEach(btn => btn.onclick = () => { const td = btn.closest('td'), p = B.projects.find(x => x.id === td.closest('tr').dataset.id); td.innerHTML = ctlOf(p, btn.dataset.ed); bindCtl(td); const c = td.querySelector('[data-k]'); c && c.focus(); });
     bindCtl(root);
   };
