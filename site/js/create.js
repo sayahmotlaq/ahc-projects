@@ -41,6 +41,7 @@ const ACTIONS = [
   ['boq', 'جدول كميات', 'coins', 'تقديري أو مقطوعية', canEdit, 'prj', async p => { location.hash = `#/project/${p.id}/boq?new=1`; }],
   ['spec', 'جدول مواد ومواصفات', 'ruler', 'البنود المعتمدة للمقاول', canEdit, 'prj', async p => { await ensureRef(); (await import('./studies.js')).newSpecSet({ project_id: p.id }); }],
   ['inbox', 'ارمِ في السلة', 'inbox', 'أي شيء الآن، والفرز بعدين', () => ['admin', 'engineer', 'clerk'].includes(session.profile?.role), 'gen', async () => { location.hash = '#/inbox?r=' + Date.now(); }],
+  ['voice', 'حدّث بالكلام', 'mic', 'اكتب أو تكلّم عن مشاريعك', () => ['admin', 'engineer'].includes(session.profile?.role), 'gen', async () => { location.hash = '#/mine?talk=1&r=' + Date.now(); }],
   ['scan', 'قراءة مستند بالكاميرا', 'camera', 'محضر، عقد، ضمان… يُقرأ ويُحفظ مكانه', () => ['admin', 'engineer'].includes(session.profile?.role), 'gen', async () => (await import('./smart.js')).openScan({ project_id: ctxProject() || undefined })],
   ['project', 'مشروع جديد', 'folder', 'تسجيل مشروع', canEdit, 'gen', async () => (await import('./projects.js')).editProject(null, id => location.hash = '#/project/' + id)],
   ['study', 'دراسة', 'ruler', 'قبل أن يصير مشروعاً', canEdit, 'gen', async () => { location.hash = '#/studies?new=1&r=' + Date.now(); }],
@@ -54,9 +55,13 @@ export async function openCreate() {
   const here = ctxProject(); let hereName = '';
   if (here) { try { hereName = (await q(sb.from('projects').select('name').eq('id', here).single())).name; } catch (e) { } }
   const card = a => `<button class="cr-i" data-k="${a[0]}">${ico(a[2])}<b>${a[1]}</b><small>${a[3]}</small></button>`;
-  const prj = acts.filter(a => a[5] === 'prj'), gen = acts.filter(a => a[5] === 'gen');
-  modal(`${prj.length ? `<div class="cr-h">${hereName ? `في مشروع: <b>${esc(hereName)}</b>` : 'العمل والمشاريع'}</div><div class="cr-g">${prj.map(card).join('')}</div>` : ''}
-    ${gen.length ? `<div class="cr-h">عام</div><div class="cr-g">${gen.map(card).join('')}</div>` : ''}`, { title: 'إنشاء جديد', wide: true, onOpen: (w, close) => {
+  // الأفعال السريعة أولاً (السلة، المستند بالكاميرا، التحديث بالكلام)، والنماذج التفصيلية بعدها (مطوية للمهندس)
+  const QK = ['inbox', 'scan', 'voice'], quick = acts.filter(a => QK.includes(a[0])), rest = acts.filter(a => !QK.includes(a[0]));
+  const prj = rest.filter(a => a[5] === 'prj'), gen = rest.filter(a => a[5] === 'gen');
+  const groups = `${prj.length ? `<div class="cr-h">${hereName ? `في مشروع: <b>${esc(hereName)}</b>` : 'العمل والمشاريع'}</div><div class="cr-g">${prj.map(card).join('')}</div>` : ''}
+    ${gen.length ? `<div class="cr-h">عام</div><div class="cr-g">${gen.map(card).join('')}</div>` : ''}`;
+  modal(quick.length ? `<div class="cr-q">${quick.sort((a, b) => QK.indexOf(a[0]) - QK.indexOf(b[0])).map(a => `<button class="cr-qi" data-k="${a[0]}">${ico(a[2])}<b>${a[1]}</b><small>${a[3]}</small></button>`).join('')}</div>
+    <details class="cr-more" ${role() === 'engineer' ? '' : 'open'}><summary>${ico('chev')} نماذج أخرى</summary>${groups}</details>` : groups, { title: 'إنشاء جديد', wide: true, onOpen: (w, close) => {
     $$('[data-k]', w).forEach(b => b.onclick = async () => {
       const a = ACTIONS.find(x => x[0] === b.dataset.k); close();
       try {

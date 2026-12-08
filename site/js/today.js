@@ -87,7 +87,27 @@ export async function mountToday(root, params) {
   const nDone = mineToday.length, nTodo = todayItems.length + dueToday.filter(t => !todayItems.some(i => i.link.includes(t.project_id) && i.ic === 'check')).length;
   const lead = closing ? (nDone ? `أنجزت اليوم ${acts(nDone)} موثقة باسمك${nTodo ? `، وبقي ${acts(nTodo)} لغدٍ` : '، ولم يبقَ عليك شيء معلق'}.` : `لم يُسجَّل لك إجراء اليوم${nTodo ? `، وينتظرك ${acts(nTodo)}` : ''}.`) : (nTodo ? `عليك اليوم ${acts(nTodo)}${nDone ? `، وأنجزت حتى الآن ${acts(nDone)}` : ''}.` : (nDone ? `أنجزت حتى الآن ${acts(nDone)}، ولا شيء معلق عليك.` : 'لا شيء معلق عليك الآن.'));
   // حركة الفريق: آخر التعليقات والمتابعات للجميع كسلسلة واحدة
-  root.innerHTML = `<div class="today">
+  const ENG = role() === 'engineer';
+  root.innerHTML = ENG ? `<div class="today eng">
+    <div class="hero ${closing ? 'hero-pm' : 'hero-am'}"><div><div class="muted small">${now.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div><h1>${esc(greet)}</h1><p>${esc(lead)}</p></div><div class="btnrow">${canEdit() ? `<a class="btn" href="#/treport/new">${ico('file')} تقرير فني</a>` : ''}<a class="btn primary" href="#/dashboard">${ico('dash')} لوحة المؤشرات</a></div></div>
+    <div id="fldBar"></div>
+        <div class="pcard inbox"><h2>مطلوب منك اليوم ${nTodo ? `<span class="badge ${todayItems.some(i => i.bad) ? 'bad' : 'ovr'}">${nTodo}</span>` : ''}</h2>${todayItems.length ? todayItems.map((i, idx) => inboxItem(i, idx, D.ago)).join('') : '<p class="muted">لا يوجد ما ينتظرك الآن</p>'}</div>
+    ${week.length ? `<div class="pcard"><h2>هذا الأسبوع <span class="badge skel">${week.length}</span></h2>${week.length ? `<div class="tl">${week.slice(0, 10).map(w => `<div class="e"><i>${ico(w[1])}</i><div><b><a href="${w[3]}" style="color:inherit">${esc(w[2])}</a></b><small>${w[0] === today() ? 'اليوم' : w[0] === plus(1) ? 'غداً' : dateAr(w[0])}</small></div></div>`).join('')}</div>` : '<p class="muted">لا مواعيد خلال الأيام السبعة القادمة.</p>'}</div>` : ''}
+    <details class="tmore"><summary>${ico('chev')} المزيد من يومي</summary>
+    <nav class="tqk"><button class="tqk-new" id="tqNew">＋ إنشاء جديد</button><a href="#/projects">${ico('folder')} المشاريع</a><a href="#/work">${ico('check')} المهام والطلبات</a><a href="#/records">${ico('doc')} المستندات والاعتمادات</a><a href="#/studies">${ico('ruler')} الدراسات</a><a href="#/library">${ico('book')} المكتبة الفنية</a></nav>
+    ${askBox()}<div id="wbStrip"></div>
+    <div class="two"><div class="stack">
+        ${opsCard}
+        ${mentionsCard}
+        ${myMentionsCard}
+        ${leavesCard}
+</div><div class="stack">
+        <div class="pcard"><h2>${closing ? 'ما أنجزته اليوم' : 'أنجزته حتى الآن'} <span class="badge ${nDone ? 'full' : 'skel'}">${nDone}</span></h2>${mineToday.length ? `<div class="tl">${mineToday.map(a => `<div class="e"><i>${ico({ treport: 'file', update: 'edit', payment: 'coins', submittal: 'stamp', submittal_review: 'stamp', submittal_decision: 'stamp', task_done: 'check', task_created: 'check', challenge: 'alert', stage: 'chart', request: 'inbox', request_response: 'inbox', document: 'doc', drawing: 'draw', boq: 'book', comment: 'inbox', project: 'folder' }[a.kind] || 'dash')}</i><div><b><a href="${esc(a.link || '#')}" style="color:inherit">${esc(a.title)}</a></b><small>${esc(D.projects.find(p => p.id === a.project_id)?.name || '')} · ${new Date(a.at).toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</small></div></div>`).join('')}</div>` : `<p class="muted">${closing ? 'لم يُسجَّل إجراء اليوم.' : 'لم تسجل إجراءً بعد. أول تحديث أو تقرير سيظهر هنا فوراً.'}</p>`}<div class="btnrow end" style="margin-top:6px"><a class="btn sm" href="#/${admin ? 'performance/' + me : 'me'}">سجل إنجازاتي الكامل ‹</a></div></div>
+        <div class="pcard"><h2>ما حدث منذ آخر زيارة <span class="badge skel">${notes.length}</span></h2><p class="muted small" style="margin:-6px 0 8px">${lastSeen ? 'منذ ' + dateAr(lastSeen) + ' ' + new Date(lastSeen).toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'آخر 24 ساعة'}</p>${notes.length ? notes.map(n => `<a class="nitem ${n.read_at ? '' : 'new'}" href="${esc(n.link || '#')}" style="padding:8px 4px"><span class="nic">${ico(ICON_K[n.kind] || 'bell')}</span><span class="nt"><b>${esc(n.title)}</b>${n.body ? `<small>${esc(n.body)}</small>` : ''}<em>${ago(n.created_at)}</em></span></a>`).join('') : '<p class="muted">لا جديد يخصك منذ آخر زيارة.</p>'}</div>
+</div></div>
+    ${msgsCard}
+    ${feedHtml}
+    ${pulseHtml}</details></div>` : `<div class="today">
     <div class="hero ${closing ? 'hero-pm' : 'hero-am'}"><div><div class="muted small">${now.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div><h1>${esc(greet)}</h1><p>${esc(lead)}</p></div><div class="btnrow">${canEdit() ? `<a class="btn" href="#/treport/new">${ico('file')} تقرير فني</a>` : ''}<a class="btn primary" href="#/dashboard">${ico('dash')} لوحة المؤشرات</a></div></div>
     <nav class="tqk"><button class="tqk-new" id="tqNew">＋ إنشاء جديد</button><a href="#/projects">${ico('folder')} المشاريع</a><a href="#/work">${ico('check')} المهام والطلبات</a><a href="#/records">${ico('doc')} المستندات والاعتمادات</a><a href="#/studies">${ico('ruler')} الدراسات</a><a href="#/library">${ico('book')} المكتبة الفنية</a></nav>
     <div id="fldBar"></div>${askBox()}${canEdit() ? '<div id="wbStrip"></div>' : ''}

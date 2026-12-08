@@ -30,6 +30,7 @@ export async function mountMyUpdate(root, params) {
   const B = await base();
   let who = isAdmin() ? (params.get('e') || '') : session.user.id;
   const draft = {}, photos = {}, SM = { text: '', res: null, busy: false };
+  if (params.get('talk')) { try { SM.res = JSON.parse(sessionStorage.getItem('ahc_talk') || 'null'); sessionStorage.removeItem('ahc_talk'); } catch (e) { } }
   const draw = () => {
     const rows = B.projects.filter(p => ['execution', 'handover', 'award', 'onhold'].includes(p.stage) && (!who || p.engineer_id === who) && (isAdmin() || p.engineer_id === session.user.id))
       .sort((a, b) => (a._act || '').localeCompare(b._act || ''));

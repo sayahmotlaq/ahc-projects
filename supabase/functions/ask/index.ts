@@ -405,9 +405,9 @@ Deno.serve(async (req) => {
   const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-12).map((m: Row) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content ?? "").slice(0, 4000) })).filter((m: Row) => m.content);
   if (!hist.length || hist[hist.length - 1].role !== "user") return J({ error: "empty" }, 400);
   const model = String(cfg.model ?? "claude-sonnet-5-5");
-  const c = new Ctx(user); c.role = role; c.me = String(u.user.id); c.mineOnly = role === "engineer";
+  const c = new Ctx(user); c.role = role; c.me = String(u.user.id);
   const roleAr: Record<string, string> = { admin: "مدير النظام", viewer: "القيادة التنفيذية", engineer: "مدير مشروع" };
-  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[role] || role }) + (role === "engineer" ? "\n- المستخدم مدير مشروع: الأدوات تعيد مشاريعه هو فقط، فأجب عنها ووجّهه لتحديثها. لا تجهّز إجراءات (propose_action)؛ المستندات متاحة." : ""), cache_control: { type: "ephemeral" } }];
+  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[role] || role }) + (role === "engineer" ? "\n- المستخدم مدير مشروع: يطّلع على كل المشاريع؛ حين يقول «مشاريعي» فالمقصود ما يديره (engineer = اسمه). لا تجهّز إجراءات (propose_action)؛ المستندات متاحة." : ""), cache_control: { type: "ephemeral" } }];
   const tools = TOOLS.map((t, i) => i === TOOLS.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t);
   const messages: Row[] = hist.map((m: Row) => ({ ...m }));
   const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let text = "", ok = true;
