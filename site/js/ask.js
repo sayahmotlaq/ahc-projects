@@ -9,7 +9,7 @@ const S = { msgs: [], busy: false }; // المحادثة تبقى أثناء ا�
 const SUGG = ['ملخص وضع المشاريع الآن', 'ما المشاريع المتأخرة عن المخطط ولماذا؟', 'كيف تقدّم الإنجاز خلال آخر شهر؟', 'التزام مديري المشاريع بالتحديث الأسبوعي', 'أين تتركز قيمة المشاريع حسب المنشأة؟', 'كيف أطلب تركيب مكيف؟'];
 const COLS = { name: 'الاسم', stage: 'المرحلة', facility: 'المنشأة', engineer: 'مدير المشروع', value: 'القيمة (ر.س)', count: 'العدد', planned: 'المخطط %', actual: 'الفعلي %', gap: 'الفجوة', end: 'الانتهاء', status: 'الحالة', last_update_days: 'آخر تحديث (يوم)', projects: 'المشاريع', exec: 'تحت التنفيذ', updated_7d: 'محدّثة 7 أيام', updated_pct: 'نسبة التحديث %', late: 'متأخرة', avg_gap: 'متوسط الفجوة', missing_data: 'بيانات ناقصة', week: 'الأسبوع', from_actual: 'الفعلي في البداية', to_actual: 'الفعلي الآن', delta: 'التغيّر', label: 'المؤشر', sub: 'تفصيل' };
 const mln = v => { v = Number(v) || 0; return v >= 1e6 ? (v / 1e6).toFixed(1) + ' م' : v >= 1e3 ? Math.round(v / 1e3) + ' ألف' : String(Math.round(v)); };
-const sg = g => g === null || g === undefined ? '—' : `<bdi dir="ltr">${g > 0 ? '−' + g : g < 0 ? '+' + -g : '0'}</bdi>`;
+const sg = g => { if (g === null || g === undefined || g === '') return '—'; g = Math.round(Number(g)); return `<bdi dir="ltr">${g > 0 ? '−' + g : g < 0 ? '+' + -g : '0'}</bdi>`; };
 
 // نص مبسّط آمن: **عريض**، نقاط، روابط داخلية فقط
 function md(t) {
@@ -28,7 +28,7 @@ function viewHtml(v, i) {
   if (v.kind === 'kpis') body = `<div class="ak-kpis">${R.map(r => `<div class="${r.tone || ''}"><span>${esc(r.label)}</span><b>${esc(String(r.value))}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>`).join('')}</div>`;
   else if (v.kind === 'bar') { const k = v.metric && R.some(r => r[v.metric] != null) ? v.metric : (R.some(r => r.value) ? 'value' : 'count'); const mx = Math.max(1, ...R.map(r => Math.abs(Number(r[k]) || 0)));
     body = `<div class="ak-bars">${R.map(r => `<div class="ak-bar" title="${esc(r.name)}: ${esc(String(r[k] ?? ''))}"><span class="n">${named(r)}</span><span class="t"><i style="width:${Math.max(2, Math.abs(Number(r[k]) || 0) / mx * 100)}%"></i></span><b>${k === 'value' ? mln(r[k]) : esc(String(r[k] ?? '—'))}${k.endsWith('pct') ? '%' : ''}</b>${r.count != null && k !== 'count' ? `<em>${r.count}</em>` : ''}</div>`).join('')}</div>`; }
-  else if (v.kind === 'dumbbell') { const a = r => Number(r.actual ?? r.to_actual) || 0, p = r => Number(r.planned) || 0;
+  else if (v.kind === 'dumbbell') { const a = r => Math.round(Number(r.actual ?? r.to_actual) || 0), p = r => Math.round(Number(r.planned) || 0);
     body = `<div class="in-legend"><span><i class="lg-a"></i>الفعلي</span><span><i class="lg-p"></i>المخطط</span><span><i class="lg-b"></i>متأخر 10 نقاط فأكثر</span></div><div class="in-db">${R.filter(r => r.planned != null || r.actual != null || r.to_actual != null).map(r => { const g = p(r) - a(r);
       return `<a class="in-dbr" ${r.link ? `href="${esc(r.link)}"` : ''} title="${esc(r.name)} — فعلي ${a(r)}% · مخطط ${p(r)}%"><span class="in-dbn">${esc(r.name)}</span><span class="in-dbt"><i class="in-dba ${g >= 10 ? 'b' : ''}" style="width:${a(r)}%"></i><i class="in-dbp" style="right:calc(${p(r)}% - 1px)"></i></span><span class="in-dbg ${g >= 10 ? 'bad' : g > 0 ? 'mid' : 'ok'}">${sg(g)}</span></a>`; }).join('')}</div>`; }
   else if (v.kind === 'line') body = lineSvg(R);

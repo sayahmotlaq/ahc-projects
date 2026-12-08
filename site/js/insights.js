@@ -10,7 +10,7 @@ const CATS = ['حكومي', 'شراء مباشر', 'شراكة مجتمعية'];
 const SCOPES = [['active', 'المشاريع القائمة'], ['exec', 'تحت التنفيذ'], ['all', 'الكل']];
 const FOCUS = { late: 'متأخرة / متعثرة', behind: 'إنجاز أقل من المخطط بـ10 نقاط فأكثر', stale: `بلا تحديث منذ ${STALE_DAYS} يوماً`, nodata: 'بيانات ناقصة', exec: 'تحت التنفيذ' };
 const val = p => Number(p.contract_value || p.budget || 0);
-const gap = p => Number(p.progress_planned || 0) - Number(p.progress_actual || 0);
+const gap = p => Math.round(Number(p.progress_planned || 0) - Number(p.progress_actual || 0));
 const sg = g => `<bdi dir="ltr">${g > 0 ? '−' + g : g < 0 ? '+' + -g : '0'}</bdi>`;
 const mln = v => !v ? '0' : v >= 1e6 ? (v / 1e6).toFixed(1) + ' م' : v >= 1e3 ? Math.round(v / 1e3) + ' ألف' : money(Math.round(v));
 const pctOf = (a, b) => b ? Math.round(a / b * 100) : 0;
