@@ -54,8 +54,9 @@ async function govG() { if (!G) G = await (await import('./gov.js')).govData(); 
 const uname = c => G?.U?.[c]?.short || c || '—';
 const uchip = c => c ? `<span class="uchip" style="--c:#${G?.U?.[c]?.color || '6B7A88'}">${esc(uname(c))}</span>` : '';
 
+const allRows = async mk => { let out = [], i = 0; for (;;) { const d = await q(mk().range(i, i + 999)); out = out.concat(d); if (d.length < 1000) return out; i += 1000; } };
 async function load() {
-  const [fac, sys, latest, obs, rounds, people, tracks] = await Promise.all([
+  const [fac, sys, latest, obs, rounds, people, tracks, hist] = await Promise.all([
     q(sb.from('facilities').select('id,name,kind,sort,active').eq('active', true).order('sort').order('name')),
     q(sb.from('fm_systems').select('*').order('sort')),
     q(sb.from('v_fm_latest').select('*')),
@@ -63,6 +64,7 @@ async function load() {
     q(sb.from('fm_rounds').select('id,facility_id,period,status,submitted_at,updated_at,track').order('period', { ascending: false })),
     q(sb.from('profiles').select('id,full_name,role').in('role', ['admin', 'facility', 'engineer'])),
     q(sb.from('fm_tracks').select('*').eq('active', true).order('sort')).catch(() => []),
+    allRows(() => sb.from('fm_checks').select('round_id,system_code,status').order('round_id')).catch(() => []),
   ]);
   await govG();
   const F = Object.fromEntries(fac.map(f => [f.id, f])), S = Object.fromEntries(sys.map(s => [s.code, s]));
@@ -70,7 +72,7 @@ async function load() {
   const P = Object.fromEntries(people.map(p => [p.id, p]));
   const T = Object.fromEntries(tracks.map(t => [t.code, t]));
   sys.forEach(s => { s.track ||= 'SYS'; }); obs.forEach(o => { o.track ||= 'SYS'; }); rounds.forEach(r => { r.track ||= 'SYS'; });
-  D = { fac, everySys: sys, everyObs: obs, everyRounds: rounds, F, S, L, people, P, tracks, T };
+  D = { fac, everySys: sys, everyObs: obs, everyRounds: rounds, F, S, L, people, P, tracks, T, hist };
   scope(TR);
   return D;
 }
@@ -93,21 +95,23 @@ const suggestProc = (sys, sev) => sev === 'down' && sys?.critical ? 'G-11' : (sy
 
 // ---------- الهيكل العام
 export async function mountFM(root, tab = 'home', params = new URLSearchParams()) {
-  if (tab === 'dash' && !params.get('t') && !params.get('g')) tab = 'home';
   TR = params.get('t') || 'SYS';
   await load();
+  const live = D.tracks.filter(x => { const st = trackStats(x.code); return st.base || st.open; });
+  if ((tab === 'home' && live.length <= 1) || (tab === 'dash' && !params.get('t') && !params.get('g') && !params.get('f'))) { tab = live.length <= 1 || tab === 'dash' ? 'brief' : 'home'; TR = 'SYS'; scope(TR); }
   const oid = +(params.get('id') || 0); if (oid && !params.get('t')) { const o = D.everyObs.find(x => x.id === oid); if (o && o.track !== TR) scope(o.track); }
   const tr = trk(), general = tab === 'home' || tab === 'fac';
   const nOpen = D.obs.filter(o => o.status !== 'closed').length, nLate = D.obs.filter(late).length;
-  const tabs = [['dash', 'اللوحة'], ['round', TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'], ['obs', `الملاحظات <b class="fmcnt ${nLate ? 'bad' : ''}">${nOpen}</b>`], ...(isAdmin() ? [['systems', 'سجل البنود']] : []), ...(TR === 'SYS' ? [['report', 'التقرير الشهري']] : [])];
+  const tabs = [...(TR === 'SYS' ? [['brief', 'الملخص التنفيذي']] : []), ['dash', TR === 'SYS' ? 'لوحة الفريق' : 'اللوحة'], ['round', TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'], ['obs', `الملاحظات <b class="fmcnt ${nLate ? 'bad' : ''}">${nOpen}</b>`], ...(isAdmin() ? [['systems', 'سجل البنود']] : []), ...(TR === 'SYS' ? [['report', 'التقرير الشهري']] : [])];
   const trCard = t => { const st = trackStats(t.code); const c = st.ready === null ? '' : st.ready >= 85 ? 'g' : st.ready >= 60 ? 'a' : 'r';
     return `<a class="fmtr ${!general && t.code === TR ? 'on' : ''}" href="#/fm/dash?t=${t.code}" style="--c:#${t.color}" title="${esc(t.name)}">${ico(t.icon || 'pulse')}<b>${esc(t.short || t.name)}</b><small><span class="${c}">${st.ready === null ? '—' : st.ready + '٪'}</span>${st.open ? `<em class="${st.late ? 'bad' : ''}">${st.open}</em>` : ''}</small></a>`; };
   root.innerHTML = `<div class="fmhead"><div class="fmhead-t"><h1 class="pagetitle">المتابعة${general ? '' : ` <span class="fmhead-s" style="--c:#${tr.color}">${esc(tr.name)}</span>`}</h1><p class="muted m0" title="${esc(general ? '' : tr.intro || '')}">${general ? 'كل منشأة تُتابع بنفس الأقسام والترتيب، وكل ملاحظة مربوطة بإجرائها في دليل الحوكمة.' : esc(tr.intro || '')}</p></div>${canW() && !general ? `<div class="fmhead-a"><a class="btn primary" href="${tq('#/fm/round')}">${TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'}</a><button class="btn ghost" id="fmNewObs">＋ ملاحظة</button>${TR !== 'SYS' ? '<button class="btn ghost" id="fmBulk">لصق من تقرير</button>' : ''}</div>` : ''}</div>
-    <nav class="fmtrs"><a class="fmtr all ${general ? 'on' : ''}" href="#/fm/home">${ico('dash')}<b>نظرة عامة</b><small>كل الأقسام</small></a>${D.tracks.map(trCard).join('')}</nav>
+    <nav class="fmtrs">${live.length > 1 ? `<a class="fmtr all ${general ? 'on' : ''}" href="#/fm/home">${ico('dash')}<b>نظرة عامة</b><small>كل الأقسام</small></a>` : ''}${live.map(trCard).join('')}${D.tracks.length > live.length && (canW() || isAdmin()) ? `<details class="fmtr-more"><summary>＋ أقسام لم تبدأ (${D.tracks.length - live.length})</summary><div>${D.tracks.filter(x => !live.includes(x)).map(trCard).join('')}</div></details>` : ''}</nav>
     ${general ? '' : `<nav class="fmtabs">${tabs.map(([k, v]) => `<a href="${tq('#/fm/' + k)}" class="${tab === k ? 'on' : ''}">${v}</a>`).join('')}</nav>`}<div id="fmBody"></div>`;
   $('#fmNewObs', root) && ($('#fmNewObs', root).onclick = () => obsForm(null, {}, () => mountFM(root, tab, params)));
   $('#fmBulk', root) && ($('#fmBulk', root).onclick = () => bulkObs(() => mountFM(root, 'obs', new URLSearchParams('t=' + TR))));
   const t = $('#fmBody', root); const re = () => mountFM(root, tab, params);
+  if (tab === 'brief') return (await import('./fm_brief.js')).viewBrief(t, { D, ST, late, cellDetail, obsDetail, uchip, pname, stLabel, re });
   if (tab === 'home') return viewHome(t);
   if (tab === 'fac') return viewFac(t, params);
   if (tab === 'round') return viewRound(t, params, re);
@@ -355,6 +359,7 @@ async function obsDetail(id, re) {
   await modal(`${govBar([o.proc || 'G-05', closed ? 'done' : (o.step || 1)], OST[o.status])}
     <div class="fmod-h" style="--c:${ST[o.severity].c}"><div><b>#${o.id} — ${esc(o.title)}</b><span class="muted">${esc(f?.name || '')}${s ? ' · ' + esc(s.name) : ''}</span></div>${opill(o.status)}</div>
     ${o.details ? `<p class="pre">${esc(o.details)}</p>` : ''}
+    ${o.exec_flag ? `<div class="fmexec-b">${ico('flag')} <b>تحتاج قرار الإدارة</b>${o.exec_ask ? `: ${esc(o.exec_ask)}` : ''}</div>` : ''}
     <div class="fmlast ${stale(o) ? 'stale' : ''}"><span>آخر إجراء متخذ</span>${o.last_action ? `<p>${esc(o.last_action)}</p><small>${pname(o.last_action_by) ? esc(pname(o.last_action_by)) + ' · ' : ''}${dateAr(o.last_action_at)} (${ago(o.last_action_at)})</small>` : '<p class="muted">لم يُسجَّل أي إجراء بعد.</p>'}${stale(o) ? `<b>بلا تحديث منذ ${daysSince(o.last_action_at || o.created_at)} يوماً — المطلوب تحديث الحالة بالمعالجة أو الإجراء المتخذ</b>` : ''}</div>
     <div class="kvs">${[['الخطورة', pill(o.severity, s)], ['القسم المسؤول', uchip(o.owner) || '—'], ['المكلّف', esc(pname(o.assignee_id) || o.assignee_name || '—')], ['الموعد', o.due_date ? `<span class="${late(o) ? 'bad' : ''}">${dateAr(o.due_date)}${late(o) ? ' (متأخرة)' : ''}</span>` : '—'], ['المصدر', { round: 'الجولة', manual: 'إدخال مباشر', import: 'مستوردة من ملف Excel', visit: 'زيارة أو تقييم', bulk: 'من تقرير (لصق)' }[o.source] || '—'], ...(o.ref_no ? [['رقم الملاحظة في التقرير', esc(o.ref_no)]] : []), ...(o.visit_date ? [['تاريخ الزيارة', dateAr(o.visit_date)]] : []), ['المسار', esc(trk(o.track).name)], ['أُنشئت', dateAr(o.created_at)], ...(o.project_id ? [['المشروع', `<a href="#/project/${o.project_id}">فتح المشروع</a>`]] : []), ...(closed ? [['أُغلقت', dateAr(o.closed_at) + (o.close_note ? ' — ' + esc(o.close_note) : '')]] : [])].map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
     ${w0 && p && !closed ? `<div class="fmstep"><label class="fld"><span>الخطوة الحالية في ${esc(o.proc)}</span><select id="oStep">${p.steps.map((x, i) => `<option value="${i + 1}" ${o.step === i + 1 ? 'selected' : ''}>${i + 1}. ${esc(uname(x.unit))}: ${esc(x.action.slice(0, 90))}</option>`).join('')}</select></label>${(o.step || 1) < n ? '<button class="btn sm" id="oAdv">✓ أُنجزت الخطوة ← التالية</button>' : ''}</div>` : ''}
@@ -408,6 +413,8 @@ async function obsForm(o, preset = {}, done) {
     ${field('المكلّف (حساب)', sel('assignee_id', people, v.assignee_id || ''))}
     ${field('أو اسم المكلّف', inp('assignee_name', v.assignee_name || ''))}
     ${field('الموعد المستهدف', inp('due_date', v.due_date || '', 'type="date"'))}
+    <label class="chk wide fmexec"><input type="checkbox" name="exec_flag" ${v.exec_flag ? 'checked' : ''}> ${ico('flag')} تحتاج قرار الإدارة أو دعمها (تظهر في «قائمة القرار» للجهة التنفيذية)</label>
+    <div class="wide" id="exW">${field('المطلوب من الإدارة', inp('exec_ask', v.exec_ask || '', 'placeholder="مثال: اعتماد ميزانية استبدال مصاعد الطوارئ / مخاطبة الشركة القابضة / تكليف قسم المشاريع"'))}</div>
     ${projects.length ? field('مرتبطة بمشروع (إن تحولت لمشروع)', sel('project_id', [['', '—'], ...projects.map(p => [p.id, p.name])], v.project_id || '')) : ''}
     <div class="btnrow end wide"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">${o ? 'حفظ' : 'إنشاء الملاحظة'}</button></div></form>`,
     { title: o ? 'تعديل ملاحظة' : 'ملاحظة جديدة', wide: true, onOpen: (w, close) => {
@@ -416,8 +423,9 @@ async function obsForm(o, preset = {}, done) {
       form.proc.onchange = () => { form.step.innerHTML = stepOpts(form.proc.value, 1); };
       form.system_code.onchange = () => { const s = D.S[form.system_code.value]; if (s && !o) { form.owner.value = s.owner || form.owner.value; form.proc.value = suggestProc(s, form.severity.value); form.step.innerHTML = stepOpts(form.proc.value, 1); } hint(); };
       form.severity.onchange = hint; hint();
+      const ex = () => { $('#exW', w).hidden = !form.exec_flag.checked; }; form.exec_flag.onchange = ex; ex();
       form.onsubmit = async e => { e.preventDefault(); const x = formData(e.target);
-        const row = { facility_id: +x.facility_id, system_code: x.system_code || null, track: TR, ref_no: x.ref_no.trim(), visit_date: x.visit_date || null, title: x.title.trim(), details: x.details.trim(), severity: x.severity, owner: x.owner, proc: x.proc, step: +x.step || null, assignee_id: x.assignee_id || null, assignee_name: x.assignee_name.trim(), due_date: x.due_date || null, ...(projects.length ? { project_id: x.project_id || null } : {}) };
+        const row = { facility_id: +x.facility_id, system_code: x.system_code || null, track: TR, ref_no: x.ref_no.trim(), visit_date: x.visit_date || null, title: x.title.trim(), details: x.details.trim(), severity: x.severity, owner: x.owner, proc: x.proc, step: +x.step || null, assignee_id: x.assignee_id || null, assignee_name: x.assignee_name.trim(), due_date: x.due_date || null, exec_flag: !!x.exec_flag, exec_ask: x.exec_flag ? (x.exec_ask || '').trim() : '', ...(projects.length ? { project_id: x.project_id || null } : {}) };
         try {
           if (o) await q(sb.from('fm_obs').update(row).eq('id', o.id));
           else await q(sb.from('fm_obs').insert({ ...row, status: 'open', source: v.source || (['CBAHI', 'MYST'].includes(TR) ? 'visit' : 'manual'), round_id: v.round_id || null, created_by: session.user.id }));
