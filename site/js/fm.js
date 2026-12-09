@@ -103,7 +103,7 @@ export async function mountFM(root, tab = 'home', params = new URLSearchParams()
   const oid = +(params.get('id') || 0); if (oid && !params.get('t')) { const o = D.everyObs.find(x => x.id === oid); if (o && o.track !== TR) scope(o.track); }
   const tr = trk(), general = tab === 'home' || tab === 'fac';
   const nOpen = D.obs.filter(o => o.status !== 'closed').length, nLate = D.obs.filter(late).length;
-  const tabs = [...(TR === 'SYS' ? [['brief', 'الملخص التنفيذي']] : []), ['dash', TR === 'SYS' ? 'لوحة الفريق' : 'اللوحة'], ['round', TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'], ['obs', `الملاحظات <b class="fmcnt ${nLate ? 'bad' : ''}">${nOpen}</b>`], ...(isAdmin() ? [['systems', 'سجل البنود']] : []), ...(TR === 'SYS' ? [['report', 'التقرير الشهري']] : [])];
+  const tabs = [...(TR === 'SYS' && role() === 'facility' ? [['mine', 'جولتي']] : []), ...(TR === 'SYS' ? [['brief', 'الملخص التنفيذي']] : []), ['dash', TR === 'SYS' ? 'لوحة الفريق' : 'اللوحة'], ['round', TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'], ['obs', `الملاحظات <b class="fmcnt ${nLate ? 'bad' : ''}">${nOpen}</b>`], ...(isAdmin() ? [['systems', 'سجل البنود']] : []), ...(TR === 'SYS' ? [['report', 'التقرير الشهري']] : [])];
   const trCard = t => { const st = trackStats(t.code); const c = st.ready === null ? '' : st.ready >= 85 ? 'g' : st.ready >= 60 ? 'a' : 'r';
     return `<a class="fmtr ${!general && t.code === TR ? 'on' : ''}" href="#/fm/dash?t=${t.code}" style="--c:#${t.color}" title="${esc(t.name)}">${ico(t.icon || 'pulse')}<b>${esc(t.short || t.name)}</b><small><span class="${c}">${st.ready === null ? '—' : st.ready + '٪'}</span>${st.open ? `<em class="${st.late ? 'bad' : ''}">${st.open}</em>` : ''}</small></a>`; };
   root.innerHTML = `<div class="fmhead"><div class="fmhead-t"><h1 class="pagetitle">المتابعة${general ? '' : ` <span class="fmhead-s" style="--c:#${tr.color}">${esc(tr.name)}</span>`}</h1><p class="muted m0" title="${esc(general ? '' : tr.intro || '')}">${general ? 'كل منشأة تُتابع بنفس الأقسام والترتيب، وكل ملاحظة مربوطة بإجرائها في دليل الحوكمة.' : esc(tr.intro || '')}</p></div>${canW() && !general ? `<div class="fmhead-a"><a class="btn primary" href="${tq('#/fm/round')}">${TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'}</a><button class="btn ghost" id="fmNewObs">＋ ملاحظة</button>${TR !== 'SYS' ? '<button class="btn ghost" id="fmBulk">لصق من تقرير</button>' : '<button class="btn ghost" id="fmXl" title="ارفع ملف Excel الشهري نفسه وراجع الفروقات قبل اعتمادها">رفع ملف التحديث</button>'}</div>` : ''}</div>
@@ -115,6 +115,7 @@ export async function mountFM(root, tab = 'home', params = new URLSearchParams()
   const t = $('#fmBody', root); const re = () => mountFM(root, tab, params);
   if (tab === 'brief') return (await import('./fm_brief.js')).viewBrief(t, { D, ST, late, cellDetail, obsDetail, uchip, pname, stLabel, re });
   if (tab === 'home') return viewHome(t);
+  if (tab === 'mine') return viewMine(t, re);
   if (tab === 'fac') return viewFac(t, params);
   if (tab === 'round') return viewRound(t, params, re);
   if (tab === 'obs') return viewObs(t, params, re);
@@ -153,10 +154,43 @@ function viewHome(t) {
 }
 
 // ---------- صفحة المنشأة: ملخص ثم الأقسام بنفس الترتيب (ما يحتاج تدخلاً أولاً داخل كل قسم)
+// ---------- سطر ملف المنشأة: مدراء المرفق، جولة هذا الشهر، آخر جولة، الاتجاه الشهري للأنظمة الحرجة
+const sysTrend = fid => { const R0 = {}; D.everyRounds.filter(r => r.facility_id === fid && r.track === 'SYS').forEach(r => R0[r.id] = r); const codes = new Set(D.everySys.filter(s => s.track === 'SYS' && s.active !== false).map(s => s.code));
+  const H = (D.hist || []).filter(c => R0[c.round_id] && codes.has(c.system_code)).map(c => ({ p: R0[c.round_id].period, c: c.system_code, s: c.status }));
+  const ps = [...new Set(H.map(x => x.p))].sort().slice(-6);
+  return ps.map(p => { const m = {}; H.filter(x => x.p <= p).sort((a, b) => a.p.localeCompare(b.p)).forEach(x => m[x.c] = x.s); let g = 0, b = 0; Object.values(m).forEach(v => { if (v === 'na') return; b++; if (v === 'good') g++; }); return { p, r: b ? Math.round(g / b * 100) : null }; }).filter(x => x.r !== null); };
+function facMeta(fid) {
+  const mg = D.people.filter(p => p.role === 'facility' && (p.fac_ids || []).map(Number).includes(fid)), m = thisMonth();
+  const rs = D.everyRounds.filter(r => r.facility_id === fid && r.track === 'SYS').sort((a, b) => b.period.localeCompare(a.period)), cur = rs.find(r => r.period === m);
+  const tr = sysTrend(fid), d = new Date().getDate(), due = D.due || 5;
+  const stx = cur?.status === 'submitted' ? ['ok', `جولة ${monthAr(m)} معتمدة`] : cur ? ['dr', `جولة ${monthAr(m)} مسودة`] : d > due ? ['late', `جولة ${monthAr(m)} متأخرة (الموعد ${due})`] : ['wait', `جولة ${monthAr(m)} — الموعد ${due} من الشهر`];
+  return `<div class="fmf-meta"><span class="fmcomp-st ${stx[0]}">${stx[1]}</span><span>${ico('user')} ${mg.length ? mg.map(p => esc(p.full_name || '')).join('، ') : '<span class="bad">لا مدير مرفق مسنداً</span>'}</span>${rs[0] ? `<span class="muted">آخر جولة: ${monthAr(rs[0].period)}</span>` : ''}
+    ${tr.length > 1 ? `<span class="fmf-tr" title="جاهزية الأنظمة الحرجة شهرياً">${tr.map(x => `<i style="height:${Math.max(8, x.r * .32)}px" class="${x.r >= 85 ? 'g' : x.r >= 60 ? 'a' : 'r'}" title="${monthAr(x.p)}: ${x.r}٪"></i>`).join('')}<small>${tr[0].r}٪ ← ${tr[tr.length - 1].r}٪</small></span>` : ''}
+    <span class="sp"></span><a class="btn sm" href="#/fm/round?t=SYS&f=${fid}">${ico('check')} الجولة الشهرية</a><button type="button" class="btn sm ghost" onclick="print()">${ico('print')} طباعة الملف</button></div>`;
+}
+
+// ---------- «جولتي» لمدير المرفق: منشآته، المطلوب منه هذا الشهر، والملاحظات التي تنتظر إجراءه
+function viewMine(t, re) {
+  const myF = (session.profile?.fac_ids || []).map(Number), F = D.fac.filter(f => myF.includes(f.id)), m = thisMonth(), d = new Date().getDate(), due = D.due || 5;
+  if (!F.length) { t.innerHTML = '<div class="empty-boq">لم تُسند لك منشآت بعد. اطلب من مدير النظام إسناد منشآتك من «المستخدمون»، وإلى ذلك الحين تستطيع العمل من «الجولة الشهرية» لأي منشأة.</div>'; return; }
+  const left = due - d, open = D.obs.filter(o => o.status !== 'closed' && myF.includes(o.facility_id));
+  const need = open.filter(o => late(o) || stale(o) || !o.due_date || (!o.assignee_id && !(o.assignee_name || '').trim())).sort((a, b) => late(b) - late(a) || RANK[b.severity] - RANK[a.severity]);
+  const cards = F.map(f => { const r = D.rounds.find(x => x.facility_id === f.id && x.period === m), st = trackStats('SYS', f.id), oo = open.filter(o => o.facility_id === f.id);
+    const s = r?.status === 'submitted' ? ['ok', 'معتمدة ✓'] : r ? ['dr', 'مسودة — أكملها واعتمدها'] : left < 0 ? ['late', `متأخرة ${-left} ${-left > 2 && -left < 11 ? 'أيام' : 'يوماً'}`] : ['wait', left === 0 ? 'الموعد اليوم' : `باقي ${left} ${left > 2 && left < 11 ? 'أيام' : 'يوم'}`];
+    return `<div class="fmmine-c ${s[0]}"><div class="fmmine-h"><b>${esc(f.name)}</b><span class="fmcomp-st ${s[0]}">${s[1]}</span></div>
+      <div class="fmmine-k"><div><b>${st.ready === null ? '—' : st.ready + '٪'}</b><small>جاهزية الأنظمة</small></div><div><b>${oo.length}</b><small>ملاحظات مفتوحة</small></div><div class="${oo.filter(late).length ? 'bad' : ''}"><b>${oo.filter(late).length}</b><small>متأخرة</small></div></div>
+      <div class="btnrow"><a class="btn ${r?.status === 'submitted' ? '' : 'primary'}" href="#/fm/round?t=SYS&f=${f.id}&p=${m.slice(0, 7)}">${r?.status === 'submitted' ? 'مراجعة الجولة' : r ? 'أكمل الجولة' : `ابدأ جولة ${monthAr(m)}`}</a><a class="btn ghost" href="#/fm/fac?f=${f.id}">ملف المنشأة</a></div></div>`; }).join('');
+  t.innerHTML = `<div class="fmmine-hero"><div><h2 class="m0">جولتي — ${monthAr(m)}</h2><p class="muted m0">اعتمد جولة الأنظمة لكل منشأة قبل ${due} من الشهر: الحالات معبأة من الشهر الماضي، غيّر ما تغيّر فقط ثم اعتمد. وكل حالة غير سليمة لها ملاحظة بمسؤول بالاسم وموعد.</p></div></div>
+    <div class="fmmine">${cards}</div>
+    <div class="pcard"><div class="toolbar m0"><h2 class="m0">ملاحظات تنتظر إجراءك (${need.length})</h2><span class="sp"></span><a class="small" href="#/fm/obs?t=SYS">كل الملاحظات ‹</a></div><p class="muted small m0">المتأخرة، أو بلا تحديث منذ ${STALE_DAYS} أيام، أو بلا موعد أو مسؤول.</p>${need.length ? `<div class="fmolist">${need.slice(0, 12).map(obsRow).join('')}</div>` : '<p class="okc">لا شيء ينتظرك — كل الملاحظات محدّثة ولها مسؤول وموعد.</p>'}</div>`;
+  bindObsRows(t, re);
+}
+
 function viewFac(t, params) {
   const fid = +(params.get('f') || 0) || D.fac[0]?.id, f = D.F[fid];
   if (!f) { t.innerHTML = '<div class="empty-boq">اختر منشأة.</div>'; return; }
   const sc = facScore(fid);
+  const meta = facMeta(fid);
   const secs = D.tracks.map(tr => { const items = D.everySys.filter(s => s.track === tr.code && s.active !== false); const st = trackStats(tr.code, fid);
     const rows = items.map(s => ({ s, l: D.L[fid]?.[s.code], oo: D.everyObs.filter(o => o.facility_id === fid && o.system_code === s.code && o.status !== 'closed') }));
     const need = rows.filter(r => (r.l && !['good', 'na'].includes(r.l.status)) || r.oo.length).sort((a, b) => (RANK[b.l?.status] || 0) - (RANK[a.l?.status] || 0));
@@ -166,6 +200,7 @@ function viewFac(t, params) {
   const chip = (r, tr, cls) => `<button class="fmchip ${cls}" data-s="${r.s.code}" data-t="${tr.code}">${esc(r.s.name)}</button>`;
   t.innerHTML = `<div class="pcard fmfhead"><label class="fld"><span>المنشأة</span>${sel('ff', D.fac.map(x => [x.id, x.name]), fid)}</label>
       ${canEdit() ? `<a class="btn sm ghost" href="#/studies?new=1&fac=${fid}" title="دراسة جديدة (جدول كميات أو مواد ومواصفات) لهذه المنشأة">＋ دراسة لهذه المنشأة</a>` : ''}<div class="fmfsum"><div class="fmav big ${band(sc.avg)}">${sc.avg === null ? '—' : sc.avg + '٪'}<small>المتوسط العام</small></div><div class="fmav big ${sc.open ? (sc.late ? 'r' : 'a') : 'g'}">${sc.open}<small>ملاحظة مفتوحة${sc.late ? ` · ${sc.late} متأخرة` : ''}</small></div></div>
+      ${meta}
       <div class="fmfsum-t">${secs.map(({ tr, st, need }) => `<a href="#fs-${tr.code}" class="fmst ${band(st.ready)}" style="--c:#${tr.color}">${ico(tr.icon || 'pulse')}<span>${esc(tr.short || tr.name)}</span><b>${st.ready === null ? '—' : st.ready + '٪'}</b>${need.length ? `<em>${need.length}</em>` : ''}</a>`).join('')}</div></div>
     <div class="fmfac">${secs.map(({ tr, st, need, ok, none, na }) => `<details class="pcard fmfs" id="fs-${tr.code}" style="--c:#${tr.color}" ${need.length ? 'open' : ''}><summary class="fmfs-h">${ico(tr.icon || 'pulse')}<h2>${esc(tr.name)}</h2>
         <span class="fmfs-m">${need.length ? `<b class="bad">${need.length} يحتاج تدخلاً</b>` : st.ready === null ? '<span class="muted">لم يُبدأ</span>' : '<b class="okc">كل البنود سليمة</b>'}</span><span class="sp"></span><span class="fmav ${band(st.ready)}">${st.ready === null ? '—' : st.ready + '٪'}</span><span class="fmfs-x">${ico('chev')}</span></summary>
@@ -336,7 +371,7 @@ async function viewRound(t, params, re) {
       if (!a) return; auto = a === 'auto'; }
     const fixed = D.obs.filter(o => o.facility_id === fid && o.status !== 'closed' && o.system_code && val[o.system_code]?.status === 'good');
     const rid = await save('submitted'); if (!rid) return;
-    if (auto) { try { await q(sb.from('fm_obs').insert(need.map(s => { const v = val[s.code].status; return { facility_id: fid, system_code: s.code, track: TR, title: `${s.name}: ${stLabel(v, s)}`, details: val[s.code].note.trim(), severity: v, proc: suggestProc(s, v), step: 1, owner: s.owner, source: 'round', round_id: rid, created_by: session.user.id }; }))); toast(`أُنشئت ${need.length} ملاحظة`); } catch (e) { err(e); } }
+    if (auto) { try { await q(sb.from('fm_obs').insert(need.map(s => { const v = val[s.code].status; return { facility_id: fid, system_code: s.code, track: TR, title: `${s.name}: ${stLabel(v, s)}`, details: val[s.code].note.trim(), severity: v, proc: suggestProc(s, v), step: 1, owner: s.owner, source: 'round', round_id: rid, created_by: session.user.id, due_date: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10) }; }))); toast(`أُنشئت ${need.length} ملاحظة بموعد أسبوعين — حدّد المسؤول بالاسم من صفحة الملاحظات`); } catch (e) { err(e); } }
     if (fixed.length) await closeFixed(fixed);
     await load(); viewRound(t, params, re);
   });
@@ -355,15 +390,17 @@ function bindPick(t) {
 
 // ---------- الملاحظات
 function viewObs(t, params, re) {
-  const st = { q: params.get('q') || '', f: params.get('f') || '', g: '', u: '', s: params.get('s') || 'active', late: params.get('late') === '1' || params.get('due') === '1' };
+  const st = { q: params.get('q') || '', f: params.get('f') || '', g: '', u: '', s: params.get('s') || 'active', late: params.get('late') === '1' || params.get('due') === '1', nd: params.get('nd') === '1' };
+  const noOwn = o => o.status !== 'closed' && (!o.due_date || (!o.assignee_id && !(o.assignee_name || '').trim()));
   t.innerHTML = `<div class="filters fmofilt"><input id="oq" placeholder="بحث في الملاحظات…" value="${esc(st.q)}">${sel('of', [['', 'كل المنشآت'], ...D.fac.map(f => [f.id, f.name])], st.f)}${sel('og', [['', 'كل المجموعات'], ...Object.entries(grpMap())], '')}${sel('ou', [['', 'كل الأقسام'], ...G.units.filter(u => u.kind === 'unit').map(u => [u.code, u.short])], '')}${sel('os', [['active', 'المفتوحة (غير المغلقة)'], ['', 'الكل'], ...Object.entries(OST)], st.s)}<label class="chk"><input type="checkbox" id="ol" ${st.late ? 'checked' : ''}> المتأخرة أو بلا تحديث فقط</label></div>
     <div class="fmostats" id="oStats"></div><div id="oList"></div>`;
   const render = () => {
-    const list = D.obs.filter(o => (!st.f || o.facility_id === +st.f) && (!st.g || D.S[o.system_code]?.grp === st.g) && (!st.u || o.owner === st.u) && (st.s === 'active' ? o.status !== 'closed' : !st.s || o.status === st.s) && (!st.late || late(o) || stale(o))
+    const list = D.obs.filter(o => (!st.f || o.facility_id === +st.f) && (!st.g || D.S[o.system_code]?.grp === st.g) && (!st.u || o.owner === st.u) && (st.s === 'active' ? o.status !== 'closed' : !st.s || o.status === st.s) && (!st.late || late(o) || stale(o)) && (!st.nd || noOwn(o))
       && (!st.q || (o.title + ' ' + o.details + ' ' + (D.F[o.facility_id]?.name || '') + ' ' + (D.S[o.system_code]?.name || '') + ' #' + o.id).includes(st.q)));
     list.sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || late(b) - late(a) || stale(b) - stale(a) || RANK[b.severity] - RANK[a.severity] || b.id - a.id);
     const c = k => D.obs.filter(o => o.status === k).length;
-    $('#oStats', t).innerHTML = Object.entries(OST).map(([k, v]) => `<span style="--c:${OSTC[k]}"><b>${c(k)}</b>${v}</span>`).join('') + `<span style="--c:#C0392B"><b>${D.obs.filter(late).length}</b>متأخرة</span><span style="--c:#8A6A0B"><b>${D.obs.filter(stale).length}</b>بلا تحديث ${STALE_DAYS} أيام</span>`;
+    $('#oStats', t).innerHTML = Object.entries(OST).map(([k, v]) => `<span style="--c:${OSTC[k]}"><b>${c(k)}</b>${v}</span>`).join('') + `<span style="--c:#C0392B"><b>${D.obs.filter(late).length}</b>متأخرة</span><span style="--c:#8A6A0B"><b>${D.obs.filter(stale).length}</b>بلا تحديث ${STALE_DAYS} أيام</span><button type="button" class="fmnd ${st.nd ? 'on' : ''}" id="oNd" style="--c:#4C6FFF"><b>${D.obs.filter(noOwn).length}</b>بلا موعد أو مسؤول</button>`;
+    $('#oNd', t).onclick = () => { st.nd = !st.nd; render(); };
     $('#oList', t).innerHTML = list.length ? `<div class="fmolist grid">${list.map(obsRow).join('')}</div>` : '<div class="empty-boq">لا ملاحظات مطابقة.</div>';
     bindObsRows(t, re);
   };
@@ -440,9 +477,10 @@ async function obsForm(o, preset = {}, done) {
     ${field('القسم المسؤول', sel('owner', units, v.owner || 'MNT'))}
     <div class="fld wide fmprocf"><span>الإجراء الحاكم في الدليل <small class="muted" id="pHint"></small></span>${procSel(v.proc)}</div>
     ${field('الخطوة الحالية', `<select name="step">${stepOpts(v.proc, v.step || 1)}</select>`, 'wide')}
-    ${field('المكلّف (حساب)', sel('assignee_id', people, v.assignee_id || ''))}
-    ${field('أو اسم المكلّف', inp('assignee_name', v.assignee_name || ''))}
-    ${field('الموعد المستهدف', inp('due_date', v.due_date || '', 'type="date"'))}
+    ${field('المكلّف بالاسم (حساب) *', sel('assignee_id', people, v.assignee_id || ''))}
+    ${field('أو اسم المكلّف *', inp('assignee_name', v.assignee_name || '', 'placeholder="مثال: م. فلان — مشرف الصيانة"'))}
+    ${field('الموعد المستهدف *', inp('due_date', v.due_date || '', `type="date" ${o?.status === 'closed' ? '' : 'required'}`))}
+    <p class="wide muted small m0">كل ملاحظة مفتوحة لها <b>مسؤول بالاسم</b> و<b>موعد</b> — بدونهما لا تُتابع ولا تظهر في التقرير كما يجب.</p>
     <label class="chk wide fmexec"><input type="checkbox" name="exec_flag" ${v.exec_flag ? 'checked' : ''}> ${ico('flag')} تحتاج قرار الإدارة أو دعمها (تظهر في «قائمة القرار» للجهة التنفيذية)</label>
     <div class="wide" id="exW">${field('المطلوب من الإدارة', inp('exec_ask', v.exec_ask || '', 'placeholder="مثال: اعتماد ميزانية استبدال مصاعد الطوارئ / مخاطبة الشركة القابضة / تكليف قسم المشاريع"'))}</div>
     ${projects.length ? field('مرتبطة بمشروع (إن تحولت لمشروع)', sel('project_id', [['', '—'], ...projects.map(p => [p.id, p.name])], v.project_id || '')) : ''}
@@ -455,6 +493,7 @@ async function obsForm(o, preset = {}, done) {
       form.severity.onchange = hint; hint();
       const ex = () => { $('#exW', w).hidden = !form.exec_flag.checked; }; form.exec_flag.onchange = ex; ex();
       form.onsubmit = async e => { e.preventDefault(); const x = formData(e.target);
+        if (o?.status !== 'closed' && (!x.due_date || (!x.assignee_id && !x.assignee_name.trim()))) return toast('حدّد المسؤول بالاسم والموعد المستهدف', 'bad');
         const row = { facility_id: +x.facility_id, system_code: x.system_code || null, track: TR, ref_no: x.ref_no.trim(), visit_date: x.visit_date || null, title: x.title.trim(), details: x.details.trim(), severity: x.severity, owner: x.owner, proc: x.proc, step: +x.step || null, assignee_id: x.assignee_id || null, assignee_name: x.assignee_name.trim(), due_date: x.due_date || null, exec_flag: !!x.exec_flag, exec_ask: x.exec_flag ? (x.exec_ask || '').trim() : '', ...(projects.length ? { project_id: x.project_id || null } : {}) };
         try {
           if (o) await q(sb.from('fm_obs').update(row).eq('id', o.id));
@@ -495,13 +534,32 @@ function viewReport(t, params) {
   const period = params.get('p') ? params.get('p') + '-01' : periods[0] || thisMonth();
   const admin = isAdmin();
   t.innerHTML = `<div class="toolbar noprint"><label class="fld m0" style="min-width:200px"><span>الشهر</span>${sel('rp', (periods.length ? periods : [period]).map(p => [p.slice(0, 7), monthAr(p)]), period.slice(0, 7))}</label><span class="sp"></span>
-      ${admin ? '<button class="btn primary" id="rShare">نشر رابط للجهة التنفيذية</button>' : ''}<button class="btn" id="rXl">تصدير Excel</button><button class="btn" onclick="print()">طباعة / PDF</button></div>
-    ${admin ? '<div id="rAdmin" class="noprint"></div>' : ''}<div id="rep" class="fmrep"><div class="loading"><div class="spin"></div></div></div>`;
+      ${admin ? `<button class="btn primary" id="rSend">${ico('send')} اعتماد وإرسال للجهة التنفيذية</button><button class="btn" id="rShare">رابط بلا حساب</button>` : ''}<button class="btn" id="rXl">تصدير Excel</button><button class="btn" onclick="print()">طباعة / PDF</button></div>
+    ${admin ? '<div id="rSent" class="noprint"></div><div id="rAdmin" class="noprint"></div>' : ''}<div id="rep" class="fmrep"><div class="loading"><div class="spin"></div></div></div>`;
   $('[name=rp]', t).onchange = e => location.hash = '#/fm/report?p=' + e.target.value;
   let R = null;
   (async () => { R = await reportData(period); $('#rep', t).innerHTML = renderReport(R); })();
   $('#rXl', t).onclick = async () => { if (!R) return; await exportXlsx(R); };
   if (!admin) return;
+  const mkShare = async (days, pin) => { const token = tokenGen(); const row = await q(sb.from('fm_shares').insert({ token, period, data: R, pin: pin || null, expires_at: new Date(Date.now() + days * 864e5).toISOString(), created_by: session.user.id }).select('id,token').single()); return row; };
+  const sentBar = async () => { const box = $('#rSent', t); if (!box) return; const L = (await q(sb.from('fm_shares').select('id,sent_at,sent_to,note').eq('period', period).not('sent_at', 'is', null).order('sent_at', { ascending: false }).limit(1)).catch(() => [])).filter(x => x.sent_at);
+    box.innerHTML = L.length ? `<div class="alert ok small">${ico('check')} أُرسل تقرير ${monthAr(period)} إلى ${(L[0].sent_to || []).length} من الجهة التنفيذية بتاريخ ${dateAr(L[0].sent_at)}${L[0].note ? ` — «${esc(L[0].note)}»` : ''}. يمكنك إعادة الإرسال بعد أي تحديث.</div>` : `<div class="alert warn small">لم يُرسل تقرير ${monthAr(period)} بعد. راجعه ثم «اعتماد وإرسال للجهة التنفيذية» — يصلهم إشعار ويفتحونه من المنصة، ويمكن إرفاق رابط لمن ليس له حساب.</div>`; };
+  sentBar();
+  $('#rSend', t).onclick = async () => {
+    if (!R) return; const [P, st] = await Promise.all([q(sb.from('profiles').select('id,full_name,role,title').in('role', ['viewer', 'admin', 'head', 'coordinator']).order('full_name')), q(sb.from('settings').select('value').eq('key', 'fm_report_to').maybeSingle()).catch(() => null)]);
+    const def = new Set(Array.isArray(st?.value) && st.value.length ? st.value : P.filter(x => x.role === 'viewer').map(x => x.id));
+    const v = await modal(`<form id="sdF" class="pgrid"><div class="wide fmr-v" style="margin:0"><div><small>الخلاصة التي ستصلهم</small><p>${esc(R.verdict || '')}</p></div></div>
+      ${field('المستلمون', `<div class="fmsend-l">${P.map(x => `<label class="chk"><input type="checkbox" name="u" value="${x.id}" ${def.has(x.id) ? 'checked' : ''}> ${esc(x.full_name || '')} <small class="muted">${esc(x.title || ({ viewer: 'القيادة', admin: 'مدير النظام', head: 'رئيس قسم', coordinator: 'منسق المنصة' })[x.role] || '')}</small></label>`).join('')}</div>`, 'wide')}
+      ${field('رسالة مع التقرير (اختياري)', '<textarea name="note" rows="2" placeholder="مثال: نرجو اعتماد ميزانية استبدال UPS مستشفى الجفر قبل نهاية الشهر"></textarea>', 'wide')}
+      <label class="chk wide"><input type="checkbox" name="ext" checked> أنشئ أيضاً رابطاً يفتح بلا حساب (للواتساب) صالحاً 45 يوماً</label>
+      <div class="btnrow end wide"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">${ico('send')} اعتماد وإرسال</button></div></form>`,
+      { title: `اعتماد وإرسال تقرير ${monthAr(period)}`, wide: true, onOpen: (w, c) => { $('#sdF', w).onsubmit = e => { e.preventDefault(); const users = $$('[name=u]:checked', w).map(x => x.value); if (!users.length) return toast('اختر مستلماً واحداً على الأقل', 'bad'); c({ users, note: $('[name=note]', w).value.trim(), ext: $('[name=ext]', w).checked }); }; } });
+    if (!v) return;
+    try { const sh = await mkShare(45, ''); const r = await q(sb.rpc('fm_report_send', { p_share: sh.id, p_users: v.users, p_note: v.note })); if (r?.error) throw new Error(r.error === 'forbidden' ? 'غير مصرح' : r.error);
+      toast(`أُرسل التقرير إلى ${r.sent}`); sentBar(); shares();
+      if (v.ext) { const url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'fmr.html?t=' + sh.token; const { linkModal } = await import('./share.js'); linkModal(url, `تقرير حالة الأنظمة الحرجة — ${monthAr(period)}`, ''); }
+    } catch (e) { err(e); }
+  };
   $('#rShare', t).onclick = async () => {
     if (!R) return;
     const v = await modal(`<form id="sf" class="pgrid"><p class="wide muted small m0">يُنشأ إصدار مجمّد من تقرير ${monthAr(period)} كما هو الآن، يفتحه م. أيمن ونائب الرئيس من الجوال بلا حساب، ويستطيعان إرسال ملاحظة على التقرير أو على أي حالة فتصلك إشعاراً.</p>${field('صلاحية الرابط', sel('days', [['14', 'أسبوعان'], ['45', '45 يوماً'], ['90', '90 يوماً']], '45'))}${field('رمز دخول (اختياري)', inp('pin', '', 'inputmode="numeric" maxlength="8" placeholder="مثال: 2468" dir="ltr"'))}<div class="btnrow end wide"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">نشر الرابط</button></div></form>`,

@@ -23,12 +23,13 @@ const HUBR = { work: 'work', tasks: 'work', requests: 'work', challenges: 'work'
 const OPS_ROLES = ['facility', 'tech'];
 const allow = a => { const r = role(); if (r === 'contractor') return a === 'con' || (Array.isArray(a) && a.includes(r)); if (!a || a === 'any') return true; if (a === 'read') return canRead(); if (a === 'ops') return canRead() || OPS_ROLES.includes(r); return Array.isArray(a) ? a.includes(r) : r === a; };
 const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read', qr: 'any', inbox: ['admin', 'engineer', 'clerk', 'coordinator'], coord: ['admin', 'coordinator'], mine: ['admin', 'engineer'], chat: ['admin', 'engineer', 'clerk', 'finance', 'coordinator'], c: ['contractor'], contractors: 'read' };
-const home = () => { const r = role(); if (r === 'contractor') return 'c'; if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'coordinator') return 'coord'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
+const home = () => { const r = role(); if (r === 'contractor') return 'c'; if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'coordinator') return 'coord'; if (r === 'facility') return 'fm/mine'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
 const bottomFor = () => { const r = role(), u = session.profile?.unit;
   if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['ask', 'اسأل', 'chat'], ['insights', 'المؤشرات', 'chart'], ['more', 'المزيد', 'menu']];
   if (r === 'contractor') return [['c', 'مشاريعي', 'folder'], ['c/sub', 'الاعتمادات', 'stamp'], FAB, ['c/docs', 'المستندات', 'doc'], ['more', 'المزيد', 'menu']];
   if (r === 'requester') return [['ops/mine', 'طلباتي', 'inbox'], ['ops/new', 'طلب جديد', 'plus'], ['settings', 'الإعدادات', 'cog'], ['more', 'المزيد', 'menu']];
   if (u === 'TRN' && OPS_ROLES.concat('head').includes(r)) return [['dept/TRN/fleet', 'الحركة', 'car'], ['dept/TRN/trips', 'السجل', 'clip2'], ['ops', 'البلاغات', 'inbox'], ['more', 'المزيد', 'menu']];
+  if (r === 'facility') return [['fm/mine', 'جولتي', 'pulse'], ['ops', 'البلاغات', 'inbox'], FAB, [u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['more', 'المزيد', 'menu']];
   if (OPS_ROLES.includes(r)) return [[u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['ops', 'البلاغات', 'inbox'], FAB, ['fm', 'المتابعة', 'pulse'], ['more', 'المزيد', 'menu']];
   if (r === 'coordinator') return [['coord', 'التنسيق', 'target'], ['inbox', 'السلة', 'inbox'], FAB, ['ask', 'اسأل', 'sparkle'], ['more', 'المزيد', 'menu']];
   if (r === 'engineer') return [['today', 'يومي', 'sun'], ['mine', 'مشاريعي', 'folder'], FAB, ['inbox', 'السلة', 'inbox'], ['more', 'المزيد', 'menu']];
@@ -60,7 +61,7 @@ export function persona() {
   if (r === 'head') return { key: 'head', label: 'مساحة رئيس القسم', sub: t || ('قسم ' + UNAME(u)), icon: 'shield', unit: u,
     main: [L('tsd', 'لوحة الإدارة', 'dash', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
   if (r === 'facility') return { key: 'fac', label: 'مساحة مدير المرفق', sub: t || 'منشآتي', icon: 'hospital', unit: u,
-    main: [L('fm', 'المتابعة', 'pulse', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('map', 'الخريطة', 'map', 'read')] };
+    main: [L('fm/mine', 'جولتي', 'pulse', 'ops'), L('fm', 'المتابعة', 'pulse', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('map', 'الخريطة', 'map', 'read')] };
   if (r === 'tech') return { key: 'tech', label: 'مساحة القسم', sub: t || ('قسم ' + UNAME(u)), icon: 'wrench', unit: u,
     main: [L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
   if (r === 'contractor') return { key: 'con', label: 'بوابة المقاولين', sub: t || 'مشاريعي', icon: 'building', unit: null,
@@ -247,7 +248,7 @@ async function route() {
   if (Array.isArray(ROUTE_ACCESS[top]) && !allow(ROUTE_ACCESS[top])) { location.hash = '#/' + home(); return; }
   const [path, query] = h.split('?'); const params = new URLSearchParams(query || '');
   const parts = path.split('/'); const main = $('#main'); if (!main) shell('');
-  trackDepth(parts); const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0] === 'c' && ['sub', 'docs'].includes(parts[1]) ? 'c/' + parts[1] : parts[0] === 'coord' && parts[1] === 'guide' ? 'coord/guide' : parts[0]); watch(m);
+  trackDepth(parts); const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0] === 'c' && ['sub', 'docs'].includes(parts[1]) ? 'c/' + parts[1] : parts[0] === 'coord' && parts[1] === 'guide' ? 'coord/guide' : parts[0] === 'fm' && parts[1] === 'mine' && role() === 'facility' ? 'fm/mine' : parts[0]); watch(m);
   const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept', 'exec', 'units'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); }
   try {
     if (HUBR[parts[0]]) { const H = await import('./hub.js'); const hub = HUBR[parts[0]]; await H.mountHub(m, hub, parts[0] === hub ? (params.get('t') || '') : parts[0], params); }
