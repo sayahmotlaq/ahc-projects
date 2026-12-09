@@ -9,7 +9,8 @@ const SYS = { 'chillers and main hvac system': 'HVAC', 'boilers & heaters': 'BOI
   'water system': 'WATR', 'water & drainage': 'WATR', 'elevators': 'LIFT', 'lifts': 'LIFT' };
 const HOSP = { 'king fahad hospital': 'مستشفى الملك فهد', 'kidney center': 'مركز الكلى', 'cardiac center': 'مركز الأمير سلطان لمعالجة أمراض وجراحة القلب', 'ibn jalawi hospital': 'مستشفى سعود بن جلوي',
   'oyuon hospital': 'مستشفى العيون', 'al omran hospital': 'مستشفى العمران', 'al jafar hospital': 'مستشفى الجفر العام', 'mental hospital': 'مستشفى الصحة النفسية', 'ent hospital': 'مستشفى الجبر للعيون والانف والاذن والحنجرة',
-  'blood disorder center': 'مركز أمراض الدم الوراثية', 'al afaleq hospital': 'مستشفى الشيخ حسن (العفالق)', 'maternity hospital': 'مستشفى الولادة', 'king faisal hospital': 'مستشفى الملك فيصل' };
+  'blood disorder center': 'مركز أمراض الدم الوراثية', 'al afaleq hospital': 'مستشفى الشيخ حسن (العفالق)', 'maternity hospital': 'مستشفى الولادة', 'king faisal hospital': 'مستشفى الملك فيصل',
+  'health centers': 'المراكز الصحية', 'health centres': 'المراكز الصحية', 'phc': 'المراكز الصحية', 'phcs': 'المراكز الصحية', 'primary health care centers': 'المراكز الصحية', 'primary health centers': 'المراكز الصحية', 'primary healthcare centers': 'المراكز الصحية', 'المراكز الصحية': 'المراكز الصحية' };
 const STM = { 'running good': 'good', 'good': 'good', 'running - attention': 'attention', 'attention': 'attention', 'partial down': 'partial', 'partially down': 'partial', 'partial': 'partial', 'down': 'down', 'n/a': 'na', 'na': 'na' };
 const MON = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
 const MAR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -30,7 +31,7 @@ async function parse(file) {
     nd.eachRow((r, i) => { if (i === 1) return; const h = String(g(r, 'hospital') || '').trim(), s = String(g(r, 'system') || '').trim(); if (!h || !s) return;
       out.push({ h, s, st: g(r, 'status'), m: g(r, 'last checked'), note: String(g(r, 'note') || '').trim(), act: String(g(r, 'required action') || '').trim(), tgt: dateOf(r.getCell(hdr['target date'] || 99).value), who: String(g(r, 'person in charge') || '').trim() }); });
   } else {
-    wb.worksheets.filter(w => /hospital|center/i.test(w.name)).forEach(w => w.eachRow((r, i) => { if (i < 8) return; const s = String(cv(r.getCell(3).value) || '').trim(); if (!s || /system name/i.test(s)) return;
+    wb.worksheets.filter(w => /hospital|cent(er|re)|phc/i.test(w.name)).forEach(w => w.eachRow((r, i) => { if (i < 8) return; const s = String(cv(r.getCell(3).value) || '').trim(); if (!s || /system name/i.test(s)) return;
       out.push({ h: w.name, s, st: cv(r.getCell(4).value), m: cv(r.getCell(6).value), note: String(cv(r.getCell(7).value) || '').trim(), act: String(cv(r.getCell(17).value) || '').trim(), tgt: dateOf(r.getCell(18).value), who: String(cv(r.getCell(19).value) || '').trim() }); }));
   }
   return out.map(x => ({ ...x, code: SYS[key(x.s)] || null, status: STM[key(x.st)] || null, period: monthOf(x.m) })).filter(x => x.status);
