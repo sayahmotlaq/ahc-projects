@@ -2458,3 +2458,11 @@ body.kb .ihint{display:none}
 .cc-sum{font-size:13px;color:var(--muted)}.cc-sum b{color:var(--navy);font-size:16px}
 .cc-v{display:flex;flex-direction:column;gap:10px}.cc-vh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cc-tot{background:var(--sky2);border-radius:10px;padding:8px 12px;font-size:14px}.cc-tot b{color:var(--navy);font-size:17px}
+
+/* ===== update167: طلب تعديل الخطة الزمنية ===== */
+.cr-pl{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:8px 0}
+.cr-plr{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line)}.cr-plr:last-child{border-bottom:0}
+.cr-pln{display:flex;flex-direction:column;gap:2px;min-width:0}.cr-pln small{font-size:12px}
+.cr-plr label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.cr-plr input{width:100%}
+.cr-pl-late{color:#b42318;font-weight:700}.cr-pl-early{color:#067647;font-weight:700}
+@media (max-width:640px){.cr-plr{grid-template-columns:1fr 1fr}.cr-pln{grid-column:1/-1}.cr-plr>span:empty{display:none}}

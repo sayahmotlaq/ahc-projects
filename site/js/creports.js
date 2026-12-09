@@ -92,19 +92,39 @@ async function reportForm(p, r, kind, done) {
 // ================= المقاول: الجدول الزمني واقتراح التحديث
 export async function cSchedPage(t, p) {
   const [items, props] = await Promise.all([q(sb.from('schedule_items').select('*').eq('project_id', p.id).order('sort').order('id')), q(sb.from('c_sched_updates').select('*').eq('project_id', p.id).order('id', { ascending: false }).limit(12))]);
-  const pk = items.filter(i => i.kind === 'package'), ms = items.filter(i => i.kind === 'milestone'), open = props.find(x => x.status === 'submitted');
+  const pk = items.filter(i => i.kind === 'package'), ms = items.filter(i => i.kind === 'milestone'), open = props.find(x => x.status === 'submitted' && (x.kind || 'progress') === 'progress'), openPlan = props.find(x => x.status === 'submitted' && x.kind === 'plan');
   if (!items.length) { t.innerHTML = `<div class="pcard"><div class="cempty"><i>${ico('calendar')}</i><div><b>لم يُعدّ الجدول الزمني للمشروع بعد</b><p>يُعدّه مهندس المشروع من البرنامج الزمني المعتمد، وبعدها تقترحون تحديث الإنجاز من هنا.</p></div></div></div>`; return; }
   const tw = pk.reduce((a, x) => a + Number(x.weight || 0), 0) || 1, act = Math.round(pk.reduce((a, x) => a + Number(x.weight || 0) * Number(x.pct || 0) / 100, 0) / tw * 1000) / 10;
   const prop = id => open?.items?.find(x => +x.id === id);
   t.innerHTML = `${open ? `<div class="alert info">${ico('clock')} مقترحكم بتاريخ ${dateAr(open.as_of)} بانتظار اعتماد مهندس المشروع. <button class="btn sm" id="sEd">تعديل المقترح</button> <button class="btn sm ghost" id="sDel">سحبه</button></div>` : ''}
-    <div class="pcard"><div class="toolbar"><h2 class="h2s">حزم الأعمال <span class="muted">· الإنجاز المعتمد ${act}%</span></h2><span class="sp"></span>${!open && p.stage === 'execution' ? `<button class="btn primary" id="sNew">${ico('edit')} اقتراح تحديث الإنجاز</button>` : ''}</div>
+    ${openPlan ? `<div class="alert warn">${ico('calendar')} طلب تعديل الخطة (${esc(openPlan.reason.slice(0, 70))}) بانتظار اعتماد مهندس المشروع. <button class="btn sm" id="pEd">تعديل الطلب</button> <button class="btn sm ghost" id="pDel">سحبه</button></div>` : ''}
+    <div class="pcard"><div class="toolbar"><h2 class="h2s">حزم الأعمال <span class="muted">· الإنجاز المعتمد ${act}%</span></h2><span class="sp"></span>${!openPlan ? `<button class="btn" id="pNew" title="تواريخ مخططة جديدة مع السبب — يعتمدها مهندس المشروع">${ico('calendar')} طلب تعديل الخطة</button>` : ''}${!open && p.stage === 'execution' ? `<button class="btn primary" id="sNew">${ico('edit')} اقتراح تحديث الإنجاز</button>` : ''}</div>
       <table class="lst"><thead><tr><th>الحزمة</th><th class="c">الوزن</th><th>المخطط</th><th>الفعلي</th><th>الإنجاز المعتمد</th>${open ? '<th>المقترح</th>' : ''}</tr></thead><tbody>${pk.map(i => { const pr = prop(i.id); return `<tr><td><b>${esc(i.name)}</b></td><td class="c">${Number(i.weight || 0)}%</td><td class="small">${dateAr(i.planned_start)} — ${dateAr(i.planned_end)}</td><td class="small">${i.actual_start ? dateAr(i.actual_start) : '—'}${i.actual_end ? ' — ' + dateAr(i.actual_end) : ''}</td><td><div class="cpc-pr"><div class="bar2"><i style="width:${Number(i.pct || 0)}%"></i></div><span><b>${Number(i.pct || 0)}%</b></span></div></td>${open ? `<td>${pr ? `<b class="${Number(pr.pct) !== Number(i.pct) ? 'skytx' : ''}">${Number(pr.pct)}%</b>` : '—'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>
     ${ms.length ? `<div class="pcard"><h2 class="h2s">المعالم</h2><ul class="cr-ms">${ms.map(m => `<li class="${m.actual_end ? 'done' : m.planned_end && m.planned_end < today() ? 'late' : ''}"><i></i><b>${esc(m.name)}</b><small>مخطط ${dateAr(m.planned_end)}${m.actual_end ? ' · تحقق ' + dateAr(m.actual_end) : ''}</small></li>`).join('')}</ul></div>` : ''}
-    ${props.filter(x => x.status !== 'submitted').length ? `<div class="pcard"><h2 class="h2s">مقترحات سابقة</h2><ul class="cp-rec">${props.filter(x => x.status !== 'submitted').map(x => `<li>${dateAr(x.as_of)} <span class="badge ${x.status === 'approved' ? 'full' : 'bad'}">${x.status === 'approved' ? 'اعتُمد' : 'لم يُعتمد'}</span>${x.review_note ? `<small class="muted">${esc(x.review_note)}</small>` : ''}</li>`).join('')}</ul></div>` : ''}`;
+    ${props.filter(x => x.status !== 'submitted').length ? `<div class="pcard"><h2 class="h2s">مقترحات سابقة</h2><ul class="cp-rec">${props.filter(x => x.status !== 'submitted').map(x => `<li>${x.kind === 'plan' ? 'تعديل الخطة · ' : ''}${dateAr(x.as_of)} <span class="badge ${x.status === 'approved' ? 'full' : 'bad'}">${x.status === 'approved' ? 'اعتُمد' : 'لم يُعتمد'}</span>${x.review_note ? `<small class="muted">${esc(x.review_note)}</small>` : ''}</li>`).join('')}</ul></div>` : ''}`;
   const re = () => dispatchEvent(new HashChangeEvent('hashchange'));
   const n = $('#sNew', t); if (n) n.onclick = () => schedForm(p, items, null, re);
   const e = $('#sEd', t); if (e) e.onclick = () => schedForm(p, items, open, re);
   const d = $('#sDel', t); if (d) d.onclick = async () => { if (!await confirm('سحب المقترح؟', 'سحب', true)) return; try { await q(sb.from('c_sched_updates').delete().eq('id', open.id)); re(); } catch (x) { err(x); } };
+  const pn = $('#pNew', t); if (pn) pn.onclick = () => planForm(p, items, null, re);
+  const pe = $('#pEd', t); if (pe) pe.onclick = () => planForm(p, items, openPlan, re);
+  const pd = $('#pDel', t); if (pd) pd.onclick = async () => { if (!await confirm('سحب طلب تعديل الخطة؟', 'سحب', true)) return; try { await q(sb.from('c_sched_updates').delete().eq('id', openPlan.id)); re(); } catch (x) { err(x); } };
+}
+// طلب تعديل الخطة: تواريخ مخططة جديدة للحزم والمعالم مع السبب
+const PLAN_WHY = ['تأخر اعتماد المواد أو المخططات', 'أعمال إضافية أو أمر تغيير', 'ظروف الموقع أو التشغيل في المنشأة', 'تأخر تسليم الموقع أو العوائق', 'إعادة ترتيب تسلسل الأعمال', 'أخرى'];
+async function planForm(p, items, open, done) {
+  const cur = id => open?.items?.find(x => +x.id === id) || {};
+  const [why0, ...rest] = (open?.reason || '').split(' — ');
+  await modal(`<form id="f"><p class="muted small">اكتبوا التواريخ المخططة الجديدة للبنود التي تتغير فقط، واذكروا السبب. تبقى الخطة المعتمدة كما هي حتى يعتمد مهندس المشروع الطلب؛ وإن تجاوزت الخطة تاريخ انتهاء العقد فيلزم طلب تمديد.</p>
+    <div class="cr-pl">${items.map(i => { const c = cur(i.id), ms = i.kind === 'milestone';
+      return `<div class="cr-plr" data-id="${i.id}" data-ps="${i.planned_start || ''}" data-pe="${i.planned_end || ''}"><div class="cr-pln"><b>${esc(i.name)}</b>${ms ? ` <small class="muted">${ico('flag')} معلم</small>` : ''}<small class="muted">المعتمد: ${ms ? '' : dateAr(i.planned_start) + ' — '}${dateAr(i.planned_end)}</small></div>${ms ? '<span></span>' : `<label>بداية جديدة<input type="date" name="ps" value="${c.planned_start || i.planned_start || ''}"></label>`}<label>${ms ? 'تاريخ جديد' : 'نهاية جديدة'}<input type="date" name="pe" value="${c.planned_end || i.planned_end || ''}"></label></div>`; }).join('')}</div>
+    <div class="pgrid mt8">${field('السبب *', sel('why', ['', ...PLAN_WHY], why0 || ''))}${field('التفاصيل *', `<textarea name="det" rows="2" placeholder="مثال: تأخر اعتماد عينة البلاط 3 أسابيع (الطلب SUB-004)">${esc(rest.join(' — '))}</textarea>`, 'wide')}</div>
+    <div class="btnrow end"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">${open ? 'حفظ الطلب' : 'إرسال الطلب للمهندس'}</button></div></form>`,
+  { title: 'طلب تعديل الخطة الزمنية', wide: true, onOpen: (w, close) => { $('#f', w).onsubmit = async e => { e.preventDefault(); const f = e.target;
+    const L = $$('.cr-plr', w).map(tr => { const ps = tr.querySelector('[name=ps]')?.value || '', pe = tr.querySelector('[name=pe]').value || ''; const o = { id: +tr.dataset.id }; if (ps && ps !== tr.dataset.ps) o.planned_start = ps; if (pe && pe !== tr.dataset.pe) o.planned_end = pe; return o; }).filter(o => o.planned_start || o.planned_end);
+    if (!L.length) return toast('لم يتغير أي تاريخ', 'bad'); if (!f.why.value || f.det.value.trim().length < 6) return toast('اختر السبب واكتب التفاصيل', 'bad');
+    const row = { project_id: p.id, kind: 'plan', items: L, reason: f.why.value + ' — ' + f.det.value.trim(), as_of: today() };
+    try { if (open) await q(sb.from('c_sched_updates').update(row).eq('id', open.id)); else await q(sb.from('c_sched_updates').insert({ ...row, created_by: session.user.id })); toast('أُرسل طلب تعديل الخطة لمهندس المشروع'); close(); done(); } catch (x) { err(x); } }; } });
 }
 async function schedForm(p, items, open, done) {
   const cur = id => open?.items?.find(x => +x.id === id) || {};
@@ -125,7 +145,7 @@ async function schedForm(p, items, open, done) {
       if (!its.length) return err('لم تغيّروا شيئاً عن الأرقام المعتمدة');
       btn.disabled = true;
       try { const row = { as_of: f.as_of || today(), items: its, note: f.note.trim() };
-        if (open) await q(sb.from('c_sched_updates').update(row).eq('id', open.id)); else await q(sb.from('c_sched_updates').insert({ ...row, project_id: p.id, created_by: session.user.id }));
+        if (open) await q(sb.from('c_sched_updates').update(row).eq('id', open.id)); else await q(sb.from('c_sched_updates').insert({ ...row, project_id: p.id, kind: 'progress', created_by: session.user.id }));
         toast('أُرسل المقترح لمهندس المشروع'); close(); done(); } catch (er) { err(er); btn.disabled = false; } };
   } });
 }
@@ -160,10 +180,11 @@ export async function projectCReports(t, p, params) {
 
 // ================= المهندس: شريط مقترح المقاول أعلى الجدول الزمني
 export async function schedBanner(t, p) {
-  const { data } = await sb.from('c_sched_updates').select('*').eq('project_id', p.id).eq('status', 'submitted').limit(1);
-  const u = data?.[0]; if (!u) return;
+  const { data } = await sb.from('c_sched_updates').select('*').eq('project_id', p.id).eq('status', 'submitted').limit(2);
   const items = await q(sb.from('schedule_items').select('*').eq('project_id', p.id).order('sort').order('id'));
   const mgr = isMgr(p);
+  const pl = (data || []).find(x => x.kind === 'plan'); if (pl) planBanner(t, p, pl, items, mgr);
+  const u = (data || []).find(x => (x.kind || 'progress') === 'progress'); if (!u) return;
   t.insertAdjacentHTML('afterbegin', `<div class="alert info cr-ban">${ico('building')} <span>مقترح تحديث الإنجاز من المقاول حتى ${dateAr(u.as_of)} — ${u.items.length} بند${u.note ? ` · «${esc(u.note.slice(0, 80))}»` : ''}</span>${mgr ? '<button class="btn sm primary" id="crRev">مراجعة واعتماد</button>' : '<small class="muted">بانتظار اعتماد مهندس المشروع</small>'}</div>`);
   const b = $('#crRev', t); if (!b) return;
   b.onclick = () => modal(`<form id="f"><p class="muted small">القيم المقترحة قابلة للتعديل قبل الاعتماد. الاعتماد يحدّث الجدول ونسبة المشروع (إن كان مصدرها الجدول).</p>
@@ -174,6 +195,26 @@ export async function schedBanner(t, p) {
     const vals = () => $$('tr[data-id]', w).map(tr => { const o = { id: +tr.dataset.id }; const pc = tr.querySelector('[name=pct]'), as = tr.querySelector('[name=as]'), ae = tr.querySelector('[name=ae]'); if (pc) o.pct = Number(pc.value) || 0; else o.pct = ae.value ? 100 : 0; if (as?.value) o.actual_start = as.value; o.actual_end = ae.value || ''; return o; });
     const go = async ok => { const note = w.querySelector('[name=note]').value.trim(); if (!ok && !note) return err('اكتب سبب عدم الاعتماد للمقاول');
       try { const r = await q(sb.rpc('c_sched_review', { p_id: u.id, p_approve: ok, p_note: note, p_items: ok ? vals() : null })); toast(ok ? `اعتُمد — حُدّث ${r.applied} بند` : 'أُبلغ المقاول بعدم الاعتماد'); close(); dispatchEvent(new HashChangeEvent('hashchange')); } catch (x) { err(x); } };
+    $('#f', w).onsubmit = e => { e.preventDefault(); go(true); }; $('[data-rej]', w).onclick = () => go(false);
+  } });
+}
+
+// مراجعة طلب تعديل الخطة (للمهندس): القديم مقابل المقترح، قابل للتعديل، ثم تنبيه إن تجاوزت الخطة تاريخ انتهاء العقد
+function planBanner(t, p, u, items, mgr) {
+  t.insertAdjacentHTML('afterbegin', `<div class="alert warn cr-ban">${ico('calendar')} <span>طلب تعديل الخطة الزمنية من المقاول — ${u.items.length} بند · السبب: ${esc(u.reason.slice(0, 90))}</span>${mgr ? '<button class="btn sm primary" id="crPl">مراجعة الطلب</button>' : '<small class="muted">بانتظار اعتماد مهندس المشروع</small>'}</div>`);
+  const b = $('#crPl', t); if (!b) return;
+  b.onclick = () => modal(`<form id="f"><div class="alert small">${ico('alert')} السبب: ${esc(u.reason)}</div>
+    <div class="cr-pl">${u.items.map(x => { const i = items.find(s => s.id === +x.id); if (!i) return ''; const ms = i.kind === 'milestone', dd = x.planned_end && i.planned_end ? Math.round((new Date(x.planned_end) - new Date(i.planned_end)) / 864e5) : 0;
+      return `<div class="cr-plr" data-id="${i.id}"><div class="cr-pln"><b>${esc(i.name)}</b>${ms ? ` <small class="muted">${ico('flag')} معلم</small>` : ''}<small class="muted">المعتمد: ${ms ? '' : dateAr(i.planned_start) + ' — '}${dateAr(i.planned_end)}${dd ? ` · <span class="${dd > 0 ? 'cr-pl-late' : 'cr-pl-early'}">${dd > 0 ? 'تأخير ' + dd : 'تقديم ' + -dd} يوم</span>` : ''}</small></div>${ms ? '<span></span>' : `<label>البداية المقترحة<input type="date" name="ps" value="${x.planned_start || i.planned_start || ''}"></label>`}<label>${ms ? 'التاريخ المقترح' : 'النهاية المقترحة'}<input type="date" name="pe" value="${x.planned_end || i.planned_end || ''}"></label></div>`; }).join('')}</div>
+    ${field('ملاحظتك للمقاول', '<textarea name="note" rows="2"></textarea>')}
+    <div class="btnrow end"><button type="button" class="btn danger" data-rej>عدم الاعتماد</button><span class="sp"></span><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">اعتماد الخطة المعدّلة</button></div></form>`,
+  { title: 'طلب تعديل الخطة الزمنية', wide: true, onOpen: (w, close) => {
+    const vals = () => $$('.cr-plr', w).map(tr => ({ id: +tr.dataset.id, planned_start: tr.querySelector('[name=ps]')?.value || '', planned_end: tr.querySelector('[name=pe]').value || '' }));
+    const go = async ok => { const note = w.querySelector('[name=note]').value.trim(); if (!ok && !note) return err('اكتب سبب عدم الاعتماد للمقاول');
+      try { const r = await q(sb.rpc('c_sched_review', { p_id: u.id, p_approve: ok, p_note: note, p_items: ok ? vals() : null })); close();
+        if (ok && r.beyond) await modal(`<p>اعتُمدت الخطة المعدّلة، وتنتهي الآن في <b>${dateAr(r.plan_end)}</b> بعد تاريخ انتهاء العقد <b>${dateAr(r.contract_end)}</b>.</p><p class="muted small">لا يتغير تاريخ انتهاء العقد إلا بتمديد معتمد — سجّله من «أوامر التغيير والتمديدات».</p><div class="btnrow end"><button class="btn" data-x>لاحقاً</button><a class="btn primary" href="#/project/${p.id}/changes" data-x>تسجيل تمديد</a></div>`, { title: 'الخطة تتجاوز مدة العقد' });
+        else toast(ok ? `اعتُمد — عُدّل ${r.applied} بند` : 'أُبلغ المقاول بعدم الاعتماد');
+        dispatchEvent(new HashChangeEvent('hashchange')); } catch (x) { err(x); } };
     $('#f', w).onsubmit = e => { e.preventDefault(); go(true); }; $('[data-rej]', w).onclick = () => go(false);
   } });
 }
