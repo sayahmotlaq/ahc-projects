@@ -10,6 +10,7 @@ const waNum = ph => { let n = String(ph || '').replace(/\D/g, ''); if (n.startsW
 const daysTo = d => d ? Math.ceil((new Date(d + 'T12:00:00') - Date.now()) / 864e5) : null;
 const pct = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 const ST = s => s.status === 'decided' ? decBadge(s.decision) : `<span class="badge ${s.status === 'reviewed' ? 'info' : 'ovr'}">${s.status === 'reviewed' ? 'قيد القرار' : 'قيد مراجعة المهندس'}</span>`;
+export const repDue = p => { if (!p.report_freq || p.report_freq === 'none' || p.stage !== 'execution') return false; const d = p.last_report ? (Date.now() - new Date(p.last_report + 'T12:00:00')) / 864e5 : 99; return p.report_freq === 'daily' ? d > (new Date().getDay() === 0 ? 3 : 1.5) : d > 7; };
 const needsResub = (s, all) => s.status === 'decided' && ['resubmit', 'rejected'].includes(s.decision) && !all.some(x => x.parent_id === s.id);
 
 export async function mountCPortal(root, parts, params) {
@@ -32,8 +33,8 @@ async function home(root) {
       ${['execution', 'handover', 'warranty'].includes(p.stage) ? `<div class="cpc-pr"><div class="bar2"><i style="width:${pct(p.actual)}%"></i><em style="inset-inline-start:${pct(p.planned)}%" title="المخطط"></em></div><span><b>${pct(p.actual)}%</b> فعلي · ${pct(p.planned)}% مخطط${gap >= 10 ? ` · <b class="bad">متأخر ${gap} نقطة</b>` : ''}</span></div>` : ''}
       <div class="cpc-m">${p.end_date ? `<span>${ico('calendar')} الانتهاء ${dateAr(p.end_date)}${dl !== null && p.stage === 'execution' ? ` <b class="${dl < 0 ? 'bad' : dl < 30 ? 'warn' : ''}">(${dl < 0 ? 'متجاوز ' + -dl : 'باقي ' + dl} يوماً)</b>` : ''}</span>` : ''}
         ${p.engineer ? `<span>${ico('user')} م. ${esc(p.engineer.name || '')}</span>` : ''}</div>
-      <div class="cpc-c"><a href="#/c/p/${p.id}/sub"><b>${p.sub_open}</b> قيد الإجراء</a>${p.sub_back ? `<a class="bad" href="#/c/p/${p.id}/sub"><b>${p.sub_back}</b> مطلوب إعادة تقديمه</a>` : ''}<a href="#/c/p/${p.id}/docs"><b>${p.docs}</b> مستند ومخطط</a></div>
-      <div class="cpc-f"><button class="btn primary sm" data-new="${p.id}">${ico('plus')} طلب اعتماد</button>${p.engineer?.phone ? `<a class="btn sm" href="tel:${esc(p.engineer.phone)}">${ico('phone')} اتصال بالمهندس</a><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(p.engineer.phone)}?text=${encodeURIComponent('بخصوص مشروع ' + p.name + ': ')}">واتساب</a>` : ''}</div></article>`; };
+      <div class="cpc-c">${p.report_freq && p.report_freq !== 'none' && p.stage === 'execution' ? `<a class="${repDue(p) ? 'bad' : ''}" href="#/c/p/${p.id}/rep">${ico('clipok')} ${p.last_report ? 'آخر تقرير ' + dateAr(p.last_report) : 'لم يُرفع تقرير بعد'}${repDue(p) ? ' — مطلوب' : ''}</a>` : ''}${p.rep_back ? `<a class="bad" href="#/c/p/${p.id}/rep"><b>${p.rep_back}</b> تقرير أُعيد للتعديل</a>` : ''}<a href="#/c/p/${p.id}/sub"><b>${p.sub_open}</b> قيد الإجراء</a>${p.sub_back ? `<a class="bad" href="#/c/p/${p.id}/sub"><b>${p.sub_back}</b> مطلوب إعادة تقديمه</a>` : ''}<a href="#/c/p/${p.id}/docs"><b>${p.docs}</b> مستند ومخطط</a></div>
+      <div class="cpc-f"><button class="btn primary sm" data-new="${p.id}">${ico('plus')} طلب اعتماد</button>${p.stage === 'execution' ? `<a class="btn sm" href="#/c/p/${p.id}/rep?new=1">${ico('clipok')} تقرير ${p.report_freq === 'daily' ? 'اليوم' : 'الأسبوع'}</a>` : ''}${p.engineer?.phone ? `<a class="btn sm" href="tel:${esc(p.engineer.phone)}">${ico('phone')} اتصال بالمهندس</a><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(p.engineer.phone)}?text=${encodeURIComponent('بخصوص مشروع ' + p.name + ': ')}">واتساب</a>` : ''}</div></article>`; };
   root.innerHTML = `<div class="cp-hero"><div><small>بوابة المقاولين — تجمع الأحساء الصحي</small><h1>مرحباً ${esc(first)}</h1><p>${esc(ME.name)}</p></div>
       <div class="cp-k"><div><b>${PJ.length}</b><span>${PJ.length === 1 ? 'مشروع' : 'مشاريع'}</span></div><div><b>${open.length}</b><span>طلب قيد الإجراء</span></div><div class="${back.length ? 'bad' : ''}"><b>${back.length}</b><span>مطلوب إعادة تقديمه</span></div></div></div>
     ${back.length ? `<div class="alert bad">${ico('alert')} ${back.length === 1 ? 'طلب يحتاج' : back.length + ' طلبات تحتاج'} إعادة تقديم: ${back.slice(0, 3).map(s => `<a href="#/c/p/${s.project_id}/sub?s=${s.id}"><b class="ltr">${subNo(s)}</b> ${esc(s.title)}</a>`).join('، ')}</div>` : ''}
@@ -54,14 +55,16 @@ async function projectPage(root, id, tab, params) {
   const p = PJ.find(x => x.id === id);
   if (!p) { root.innerHTML = `<div class="empty-boq">هذا المشروع غير متاح لحسابكم.</div><p class="c"><a class="btn" href="#/c">مشاريعي</a></p>`; return; }
   const st = stageOf(p.stage);
-  const TABS = [['overview', 'نظرة عامة', 'dash'], ['sub', 'طلبات الاعتماد', 'stamp'], ['docs', 'المستندات والمخططات', 'doc']];
+  const TABS = [['overview', 'نظرة عامة', 'dash'], ['sub', 'طلبات الاعتماد', 'stamp'], ['rep', 'التقارير', 'clipok'], ['sched', 'الجدول الزمني', 'calendar'], ['docs', 'المستندات والمخططات', 'doc']];
   root.innerHTML = `<div class="phead"><div class="crumb"><a href="#/c">مشاريعي</a><span class="sep">‹</span><span>${esc(p.name)}</span></div>
     <div class="ptitle"><div><h1>${esc(p.name)}</h1><div class="muted small">${esc(p.facility || '')}${p.ref ? ` · <span class="ltr">${esc(p.ref)}</span>` : ''}</div></div><div class="btnrow"><span class="badge" style="--c:${st.color}">${esc(st.ar)}</span><button class="btn primary" data-new="${p.id}">${ico('plus')} طلب اعتماد</button></div></div>
-    <div class="tabs">${TABS.map(([k, t, i]) => `<a href="#/c/p/${p.id}/${k}" class="${tab === k ? 'on' : ''}">${ico(i)} ${t}${k === 'sub' && p.sub_open ? ` <em class="tcnt">${p.sub_open}</em>` : ''}</a>`).join('')}</div></div><div id="ctab"></div>`;
+    <div class="tabs">${TABS.map(([k, t, i]) => `<a href="#/c/p/${p.id}/${k}" class="${tab === k ? 'on' : ''}">${ico(i)} ${t}${k === 'sub' && p.sub_open ? ` <em class="tcnt">${p.sub_open}</em>` : ''}${k === 'rep' && repDue(p) ? ' <em class="tcnt bad">!</em>' : ''}</a>`).join('')}</div></div><div id="ctab"></div>`;
   bindNew(root);
   const t = $('#ctab', root);
   if (tab === 'sub') return subsPage(t, p, params);
   if (tab === 'docs') return docsPage(t, p);
+  if (tab === 'rep') return (await import('./creports.js')).cReportsPage(t, p, params, () => load(true));
+  if (tab === 'sched') return (await import('./creports.js')).cSchedPage(t, p);
   const V = (k, v) => v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : '';
   const dl = daysTo(p.end_date);
   t.innerHTML = `<div class="pcard"><div class="kvs">${V('المنشأة', esc(p.facility || ''))}${V('نوع المشروع', esc(p.type || ''))}${V('صفتكم', p.kind === 'sub' ? 'مقاول باطن' : 'المقاول الرئيسي')}${V('المرحلة', esc(st.ar))}${V('تاريخ البدء', dateAr(p.start_date))}${V('تاريخ الانتهاء', p.end_date ? dateAr(p.end_date) + (dl !== null && p.stage === 'execution' ? ` <small class="${dl < 0 ? 'bad' : ''}">(${dl < 0 ? 'متجاوز ' + -dl : 'باقي ' + dl} يوماً)</small>` : '') : '')}${V('مدة العقد', p.duration_days ? p.duration_days + ' يوماً' : '')}${p.contract_value ? V('قيمة العقد (قبل الضريبة)', Number(p.contract_value).toLocaleString('en') + ' ر.س') : ''}${V('الاستلام الابتدائي', dateAr(p.handover_initial_date))}${V('نهاية الضمان', dateAr(p.warranty_end))}</div>
