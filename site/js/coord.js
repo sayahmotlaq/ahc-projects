@@ -6,6 +6,8 @@ import { runTour, tourDone } from './tour.js';
 const ME = () => session.user.id;
 const TOUR_KEY = 'ahc_tour_coord_v1';
 const DONE = ['handover', 'warranty', 'closed', 'cancelled'];
+// نفس تعريف «جودة البيانات»: المشروع على «عدة منشآت» لا يُعد ناقص المنشأة
+const isMulti = t => /جميع|عدة|مواقع|مستشفيات|\+| و(مدخل|مستشفى|الأمير|الامير)/.test(t || '');
 const dAgo = d => d ? Math.floor((Date.now() - new Date(d)) / 864e5) : 999;
 const thisMonth = () => new Date().toISOString().slice(0, 7) + '-01';
 // العدد بالعربية: نAr(3, 'مشروع', 'مشروعان', 'مشاريع')
@@ -15,7 +17,7 @@ const agoTxt = d => { const h = Math.round((Date.now() - new Date(d)) / 36e5); r
 async function load() {
   const [ib, prj, act, tasks, prof, rounds, fobs, fac, log] = await Promise.all([
     q(sb.from('inbox_items').select('id,body,suggestion,status,owner_id,created_by,created_at,needs_info,consult').in('status', ['new', 'suggested', 'presorted']).order('created_at')),
-    q(sb.from('projects').select('id,name,stage,engineer_id,engineer_name,facility_id,start_date,end_date,contract_value,budget,updated_at').eq('archived', false)),
+    q(sb.from('projects').select('id,name,stage,engineer_id,engineer_name,facility,facility_id,start_date,end_date,contract_value,budget,updated_at').eq('archived', false)),
     q(sb.from('v_project_activity').select('project_id,last_activity')).catch(() => []),
     q(sb.from('tasks').select('id,title,assignee_id,assignee_name,due_date,status').in('status', ['open', 'in_progress'])),
     q(sb.from('profiles').select('id,full_name,role,fac_ids')),
@@ -27,7 +29,7 @@ async function load() {
   const N = Object.fromEntries(prof.map(p => [p.id, p.full_name || '—'])), A = Object.fromEntries(act.map(a => [a.project_id, a.last_activity]));
   const live = prj.filter(p => !DONE.includes(p.stage));
   live.forEach(p => { p._last = A[p.id] || p.updated_at; p._d = dAgo(p._last);
-    p._miss = [!p.facility_id && 'المنشأة', !p.engineer_id && 'المهندس', ...(p.stage === 'execution' ? [!p.start_date && 'تاريخ المباشرة', !p.end_date && 'تاريخ الانتهاء', !(+p.contract_value || +p.budget) && 'القيمة'] : [])].filter(Boolean); });
+    p._miss = [!p.facility_id && !isMulti(p.facility) && 'المنشأة', !p.engineer_id && 'المهندس', ...(p.stage === 'execution' ? [!p.start_date && 'تاريخ المباشرة', !p.end_date && 'تاريخ الانتهاء', !(+p.contract_value || +p.budget) && 'القيمة'] : [])].filter(Boolean); });
   const byEng = (L, k = 'engineer_id') => { const m = {}; L.forEach(x => { const e = x[k] || '-'; (m[e] ||= []).push(x); }); return Object.entries(m).sort((a, b) => b[1].length - a[1].length); };
   const td = today();
   const D = {
