@@ -365,7 +365,13 @@ let srcT = null; new MutationObserver(() => { clearTimeout(srcT); srcT = setTime
 // مراقبة صدور نسخة جديدة من المنصة
 let verNotified = false;
 async function checkVersion() { if (verNotified || !window.AHC_CONFIG?.version) return; try { const t = await (await fetch('config.js?t=' + Date.now(), { cache: 'no-store' })).text(); const m = t.match(/version:\s*"([^"]+)"/); if (m && m[1] !== window.AHC_CONFIG.version) { verNotified = true; let tried = ''; try { tried = sessionStorage.getItem('ahc_ver_try') || ''; } catch (e) { } if (tried === m[1]) return; const b = document.createElement('div'); b.className = 'verbar'; b.innerHTML = '⬆ صدرت نسخة جديدة من المنصة — <b>اضغط هنا للتحديث</b>'; b.onclick = () => { try { sessionStorage.setItem('ahc_ver_try', m[1]); } catch (e) { } location.replace(location.pathname + '?r=' + Date.now() + location.hash); }; document.body.appendChild(b); } } catch (e) { } }
+// تغيّر دور المستخدم أثناء جلسته (مثل إسناد دور جديد من «المستخدمون»): يُنبَّه ليحدّث الصفحة فتظهر واجهته الجديدة
+let roleT = 0, roleNotified = false;
+async function checkRole() { if (roleNotified || !session.user || Date.now() - roleT < 60000) return; roleT = Date.now();
+  try { const { data } = await sb.from('profiles').select('role').eq('id', session.user.id).maybeSingle(); if (!data?.role || data.role === session.profile?.role) return; roleNotified = true;
+    const b = document.createElement('div'); b.className = 'verbar'; b.innerHTML = '⬆ تغيّرت صلاحياتك في المنصة — <b>اضغط هنا لفتح واجهتك الجديدة</b>'; b.onclick = () => { location.hash = '#/'; location.reload(); }; document.body.appendChild(b); } catch (e) { } }
 window.addEventListener('hashchange', checkVersion); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); }); setTimeout(checkVersion, 4000);
+window.addEventListener('hashchange', checkRole); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRole(); }); setInterval(checkRole, 120000);
 
 async function boot() {
   app.innerHTML = '<div class="loading"><div class="spin"></div>جارٍ التحميل…</div>';
