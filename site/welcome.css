@@ -78,3 +78,11 @@ section{padding:70px 20px} section h2{font-size:clamp(22px,3.4vw,32px);color:var
 .wstory .wcard{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)} .wstory .wcard b{color:#fff} .wstory .wcard p{color:#CFE3F1}
 @media (max-width:760px){.ws-stats{grid-template-columns:1fr 1fr} .ws-pil{grid-template-columns:1fr}}
 .ws-pil .wcard:last-child{grid-column:1/-1;background:linear-gradient(120deg,rgba(39,168,223,.22),rgba(255,255,255,.06));border-color:rgba(127,208,242,.45)}
+
+/* ===== update157: صفحة دعوة المقاول (c.html) ===== */
+.whero.cj{min-height:auto;padding:46px 20px 56px;background:linear-gradient(160deg,#0B2740,#123B5C 55%,#1B6CA8)}
+.cj-proj{display:inline-flex;flex-direction:column;gap:3px;margin:18px auto 4px;padding:14px 22px;border-radius:16px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(4px)}
+.cj-proj small{color:#9fd3ef;font-size:12px}.cj-proj b{font-size:18px}.cj-proj span{color:#CFE6F5;font-size:13px}
+.wact.in{opacity:1;transform:none}
+.cj-terms{max-width:760px;margin:0 auto 40px;padding:0 20px;color:#425466}.cj-terms h3{color:#123B5C;font-size:16px;margin-bottom:8px}
+.cj-terms ul{margin:0 18px;line-height:1.9;font-size:14px}

@@ -111,6 +111,7 @@ jobs:
           sed -i "s#href=\"share.css\"#href=\"share.css?v=$V\"#; s#src=\"js/brief_view.js\"#src=\"js/brief_view.js?v=$V\"#; s#src=\"config.js\"#src=\"config.js?v=$V\"#" site/b.html
           sed -i "s#href=\"share.css\"#href=\"share.css?v=$V\"#; s#src=\"js/fmr_view.js\"#src=\"js/fmr_view.js?v=$V\"#; s#src=\"config.js\"#src=\"config.js?v=$V\"#" site/fmr.html
           sed -i "s#href=\"welcome.css\"#href=\"welcome.css?v=$V\"#; s#src=\"js/welcome_view.js\"#src=\"js/welcome_view.js?v=$V\"#; s#src=\"config.js\"#src=\"config.js?v=$V\"#" site/w.html
+          sed -i "s#href=\"welcome.css\"#href=\"welcome.css?v=$V\"#; s#src=\"js/cjoin_view.js\"#src=\"js/cjoin_view.js?v=$V\"#; s#src=\"config.js\"#src=\"config.js?v=$V\"#" site/c.html
           sed -i "s#href=\"welcome.css\"#href=\"welcome.css?v=$V\"#; s#src=\"js/welcome_view.js\"#src=\"js/welcome_view.js?v=$V\"#; s#src=\"config.js\"#src=\"config.js?v=$V\"#" site/khalid.html
           sed -i "s#href=\"welcome.css\"#href=\"welcome.css?v=$V\"#; s#src=\"js/welcome_view.js\"#src=\"js/welcome_view.js?v=$V\"#; s#src=\"config.js\"#src=\"config.js?v=$V\"#" site/alarfaj.html
           sed -i "s#href=\"welcome.css\"#href=\"welcome.css?v=$V\"#; s#src=\"js/welcome_view.js\"#src=\"js/welcome_view.js?v=$V\"#; s#src=\"config.js\"#src=\"config.js?v=$V\"#" site/albishr.html

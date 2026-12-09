@@ -217,7 +217,7 @@ export async function mountProject(root, id, tab = 'overview', sub) {
   const own = isAdmin() || (edit && p.engineer_id === session.user.id);
   if (tab === 'boq' && sub) { return mountBoq(root, sub, p, () => location.hash = `#/project/${id}/boq`); }
   const st = stageOf(p.stage);
-  const TG = [['overview', 'الملخص', 'dash', [['overview', 'الملخص'], ['updates', 'التحديثات والملاحظات'], ['chat', 'المحادثة والقرارات'], ['log', 'سجل المراحل']]],
+  const TG = [['overview', 'الملخص', 'dash', [['overview', 'الملخص'], ['updates', 'التحديثات والملاحظات'], ['chat', 'المحادثة والقرارات'], ['contractor', 'المقاول وبوابته'], ['log', 'سجل المراحل']]],
     ['work', 'العمل', 'check', [['tasks', 'المهام'], ['requests', 'الطلبات'], ['challenges', 'التحديات والمخاطر']]],
     ['schedule', 'الجدول الزمني', 'calendar', [['schedule', 'الجدول الزمني']]],
     ['fin', 'المالية', 'coins', [['boq', 'جداول الكميات'], ['payments', 'المستخلصات'], ['changes', 'أوامر التغيير والتمديدات']]],
@@ -256,6 +256,7 @@ export async function mountProject(root, id, tab = 'overview', sub) {
   else if (tab === 'updates') updates(t, p, edit);
   else if (tab === 'log') stageLog(t, p);
   else if (tab === 'chat') { const { mountProjectChat } = await import('./chat.js'); await mountProjectChat(t, p); }
+  else if (tab === 'contractor') { const { mountProjectContractor } = await import('./contractors.js'); await mountProjectContractor(t, p); }
 }
 async function overview(t, p, edit) {
   const V = (l, v) => `<div class="kv"><span>${l}</span><b>${v}</b></div>`;

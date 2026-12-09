@@ -2,7 +2,7 @@
 -- ومدراء المرافق مرتبطون بمنشآتهم فتصلهم أعمالها وملاحظاتها. قابل لإعادة التشغيل في كل نشر.
 
 alter table public.profiles drop constraint if exists profiles_role_check;
-alter table public.profiles add constraint profiles_role_check check (role in ('admin','engineer','viewer','finance','clerk','facility','tech','head','requester','pending','disabled'));
+alter table public.profiles add constraint profiles_role_check check (role in ('admin','engineer','viewer','finance','clerk','facility','tech','head','requester','contractor','pending','disabled'));
 alter table public.profiles add column if not exists fac_ids bigint[] default '{}';
 
 -- رئيس القسم: يقرأ المنصة كاملة، ويعمل على أعمال قسمه كفريقه

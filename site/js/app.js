@@ -12,7 +12,7 @@ const DEPTS = [['PRJ', 'المشاريع', '27A8DF'], ['FAC', 'المرافق', 
 const TOP = [['today', 'يومي', 'sun', 'read'], ['tsd', 'لوحة الإدارة', 'dash', 'ops'], ['ops', 'البلاغات والطلبات', 'inbox', 'any'], ['services', 'دليل الخدمات', 'book', 'any'], ['fm', 'المتابعة', 'pulse', 'ops'], ['map', 'الخريطة', 'map', 'read'], ['library', 'المكتبة الفنية', 'book', 'any'], ['fleet', 'سيارات المقر', 'car', 'any']];
 const SYS = [['leaves', 'الإجازات والتغطية', 'clock', 'read'], ['report', 'التقارير', 'chart', 'read'], ['briefs', 'العروض التنفيذية', 'print', 'read'], ['performance', 'الأداء والإنجازات', 'users', 'admin'], ['me', 'إنجازاتي', 'users', ['engineer', 'clerk']], ['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'الإدارة', 'cog', 'admin']];
 const ASSET_U = ['MNT', 'BME', 'IT', 'MED', 'SAF', 'GEN'], PLAN_U = ['MNT', 'BME', 'SAF', 'IT', 'GEN', 'FAC', 'TRN'];
-const SUBS = c => c === 'PRJ' ? [['dashboard', 'لوحة المشاريع', 'chart', 'read'], ['projects', 'المشاريع', 'folder', 'read'], ['studies', 'الدراسات', 'ruler', 'read'], ['work', 'المهام والطلبات', 'check', 'read'], ['records', 'المستندات والاعتمادات', 'doc', 'read'], ['payments', 'المستخلصات', 'coins', 'read'], ['agreements', 'الاتفاقيات', 'hand', 'read'], ['dept/PRJ/work', 'طلبات القسم', 'inbox', 'ops'], ['dept/PRJ/team', 'الفريق', 'users', 'ops']]
+const SUBS = c => c === 'PRJ' ? [['dashboard', 'لوحة المشاريع', 'chart', 'read'], ['projects', 'المشاريع', 'folder', 'read'], ['studies', 'الدراسات', 'ruler', 'read'], ['work', 'المهام والطلبات', 'check', 'read'], ['records', 'المستندات والاعتمادات', 'doc', 'read'], ['payments', 'المستخلصات', 'coins', 'read'], ['agreements', 'الاتفاقيات', 'hand', 'read'], ['contractors', 'المقاولون', 'building', 'read'], ['dept/PRJ/work', 'طلبات القسم', 'inbox', 'ops'], ['dept/PRJ/team', 'الفريق', 'users', 'ops']]
   : [...(c === 'TRN' ? [['dept/TRN/fleet', 'لوحة الحركة', 'car', 'ops'], ['dept/TRN/trips', 'سجل الحركة', 'clip2', 'ops'], ['dept/TRN/vehicles', 'الأسطول', 'key', 'ops']] : []), ['dept/' + c + '/work', 'الأعمال والبلاغات', 'inbox', 'ops'], ...(c === 'FAC' ? [['dept/FAC/locations', 'المواقع والغرف', 'map', 'ops']] : []), ...(['FAC', 'MNT'].includes(c) ? [['fm', 'المتابعة', 'pulse', 'ops']] : []), ...(ASSET_U.includes(c) ? [['dept/' + c + '/assets', 'الأصول', 'stamp', 'ops']] : []), ...(PLAN_U.includes(c) ? [['dept/' + c + '/plans', 'الأعمال المخططة', 'clock', 'ops']] : []), ['dept/' + c + '/team', 'الفريق', 'users', 'ops']];
 // قائمة مسطحة للبحث ⌘K
 const NAV = [['chat', 'المحادثة', 'chat', ['admin', 'engineer', 'clerk', 'finance']], ['mine', 'مشاريعي', 'folder', ['admin', 'engineer']], ['inbox', 'السلة', 'inbox', ['admin', 'engineer', 'clerk']], ['ask', 'اسأل المنصة', 'chat', ['admin', 'viewer', 'engineer']], ['exec', 'نظرة القيادة', 'sparkle', 'read'], ['myupdate', 'تحديثي الأسبوعي', 'edit', ['admin', 'engineer']], ['quality', 'جودة البيانات', 'check', 'read'], ['insights', 'مؤشرات المحفظة', 'chart', 'read'], ['units', 'كل الأقسام', 'building', 'ops'], ...TOP, ...DEPTS.flatMap(([c, n]) => [['dept/' + c, 'قسم ' + n, 'dash', 'ops'], ...SUBS(c).filter(x => x[0].startsWith('dept/') || c === 'PRJ').map(x => [x[0], x[0].startsWith('dept/') ? `${x[1]} — ${n}` : x[1], x[2], x[3]])]), ...SYS];
@@ -21,11 +21,12 @@ const ALIAS = { treport: 'records', treports: 'records', submittals: 'records', 
 const HUBR = { work: 'work', tasks: 'work', requests: 'work', challenges: 'work', records: 'records', treports: 'records', submittals: 'records', documents: 'records', drawings: 'records' };
 // الوصول: read = من يقرأ المنصة كاملة، ops = هم + موظفو الأقسام الفنية، any = الجميع (ومنهم المبلّغ)، أو دور/أدوار محددة
 const OPS_ROLES = ['facility', 'tech'];
-const allow = a => { const r = role(); if (!a || a === 'any') return true; if (a === 'read') return canRead(); if (a === 'ops') return canRead() || OPS_ROLES.includes(r); return Array.isArray(a) ? a.includes(r) : r === a; };
-const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read', qr: 'any', inbox: ['admin', 'engineer', 'clerk'], mine: ['admin', 'engineer'], chat: ['admin', 'engineer', 'clerk', 'finance'] };
-const home = () => { const r = role(); if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
+const allow = a => { const r = role(); if (r === 'contractor') return a === 'con' || (Array.isArray(a) && a.includes(r)); if (!a || a === 'any') return true; if (a === 'read') return canRead(); if (a === 'ops') return canRead() || OPS_ROLES.includes(r); return Array.isArray(a) ? a.includes(r) : r === a; };
+const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read', qr: 'any', inbox: ['admin', 'engineer', 'clerk'], mine: ['admin', 'engineer'], chat: ['admin', 'engineer', 'clerk', 'finance'], c: ['contractor'], contractors: 'read' };
+const home = () => { const r = role(); if (r === 'contractor') return 'c'; if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
 const bottomFor = () => { const r = role(), u = session.profile?.unit;
   if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['ask', 'اسأل', 'chat'], ['insights', 'المؤشرات', 'chart'], ['more', 'المزيد', 'menu']];
+  if (r === 'contractor') return [['c', 'مشاريعي', 'folder'], ['c/sub', 'الاعتمادات', 'stamp'], FAB, ['c/docs', 'المستندات', 'doc'], ['more', 'المزيد', 'menu']];
   if (r === 'requester') return [['ops/mine', 'طلباتي', 'inbox'], ['ops/new', 'طلب جديد', 'plus'], ['settings', 'الإعدادات', 'cog'], ['more', 'المزيد', 'menu']];
   if (u === 'TRN' && OPS_ROLES.concat('head').includes(r)) return [['dept/TRN/fleet', 'الحركة', 'car'], ['dept/TRN/trips', 'السجل', 'clip2'], ['ops', 'البلاغات', 'inbox'], ['more', 'المزيد', 'menu']];
   if (OPS_ROLES.includes(r)) return [[u ? 'dept/' + u : 'tsd', 'قسمي', 'dash'], ['ops', 'البلاغات', 'inbox'], FAB, ['fm', 'المتابعة', 'pulse'], ['more', 'المزيد', 'menu']];
@@ -59,6 +60,8 @@ export function persona() {
     main: [L('fm', 'المتابعة', 'pulse', 'ops'), L('ops', 'البلاغات والطلبات', 'inbox'), L('map', 'الخريطة', 'map', 'read')] };
   if (r === 'tech') return { key: 'tech', label: 'مساحة القسم', sub: t || ('قسم ' + UNAME(u)), icon: 'wrench', unit: u,
     main: [L('ops', 'البلاغات والطلبات', 'inbox'), L('fm', 'المتابعة', 'pulse', 'ops')] };
+  if (r === 'contractor') return { key: 'con', label: 'بوابة المقاولين', sub: t || 'مشاريعي', icon: 'building', unit: null,
+    main: [L('c', 'مشاريعي', 'folder', 'con'), L('c/sub', 'طلبات الاعتماد', 'stamp', 'con'), L('c/docs', 'المستندات والمخططات', 'doc', 'con')] };
   if (r === 'requester') return { key: 'req', label: 'مساحة المنشأة', sub: t || 'بلاغاتي وطلباتي', icon: 'hospital', unit: null,
     main: [L('ops/mine', 'طلباتي', 'inbox'), L('ops/new', 'طلب جديد', 'plus'), L('services', 'دليل الخدمات', 'book')] };
   return { key: 'x', label: 'المنصة', sub: '', icon: 'dash', unit: null, main: [] };
@@ -94,14 +97,15 @@ function shell(inner) {
       <nav class="snav">${links()}</nav>
       <button class="fold" id="fold" title="طيّ القائمة">${ico('fold')}</button></aside>
     <div class="mainwrap">
-      <div class="topbar"><button type="button" class="tback" id="tback" aria-label="رجوع" hidden>${ico('back')}</button><div class="gsearch" id="gsearch">${ico('search')}<span>ابحث عن صفحة أو مشروع أو قسم…</span><kbd>⌘K</kbd></div><span class="sp"></span>${ASK_ROLES.includes(role()) ? `<a class="askbtn" href="#/ask" title="اسأل المنصة">${ico('sparkle')}<span>اسأل المنصة</span></a>` : ''}${['admin', 'engineer', 'clerk', 'finance'].includes(role()) ? `<a class="chatbtn" href="#/chat" title="المحادثة">${ico('chat')}<span class="cnt" data-cnt="chat"></span></a>` : ''}<button class="btn primary newbtn" id="newBtn" title="إنشاء جديد من أي مكان (N)">＋ <span>جديد</span></button><span id="bellhost"></span>
+      <div class="topbar"><button type="button" class="tback" id="tback" aria-label="رجوع" hidden>${ico('back')}</button><div class="gsearch" id="gsearch" ${role() === 'contractor' ? 'hidden' : ''}>${ico('search')}<span>ابحث عن صفحة أو مشروع أو قسم…</span><kbd>⌘K</kbd></div><span class="sp"></span>${ASK_ROLES.includes(role()) ? `<a class="askbtn" href="#/ask" title="اسأل المنصة">${ico('sparkle')}<span>اسأل المنصة</span></a>` : ''}${['admin', 'engineer', 'clerk', 'finance'].includes(role()) ? `<a class="chatbtn" href="#/chat" title="المحادثة">${ico('chat')}<span class="cnt" data-cnt="chat"></span></a>` : ''}<button class="btn primary newbtn" id="newBtn" title="إنشاء جديد من أي مكان (N)">＋ <span>جديد</span></button><span id="bellhost"></span>
         <div class="user" id="userBtn" tabindex="0" role="button" aria-haspopup="menu"><div><b>${esc(p?.full_name || '')}</b><small>${esc(p?.title || ROLES[role()] || '')}</small></div><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div>
           <div class="umenu" id="umenu" role="menu"><div class="umh"><b>${esc(p?.full_name || '')}</b><small>${esc(P.label)}</small></div>${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(n => `<a href="#/${n[0]}" role="menuitem">${ico(n[2])}<span>${n[1]}</span></a>`).join('')}<a href="#" id="logout" role="menuitem">${ico('logout')}<span>خروج</span></a></div></div></div>
       <main id="main">${inner || ''}</main></div></div>
     <nav class="bottom" id="bnav" style="--n:${bottomFor().length}">${bottomFor().map(bItem).join('')}</nav>
     <div class="sheet" id="sheet"><div class="sh"><div class="grip" data-grip></div><div class="shhead"><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div><div><b>${esc(p?.full_name || '')}</b><small>${esc(P.label)}${P.sub ? ' · ' + esc(P.sub) : ''}</small></div><button type="button" class="x" data-shx aria-label="إغلاق">✕</button></div>${tiles()}${links()}<div class="sec">الحساب</div>${standalone ? '' : `<a href="#" id="instApp">${ico('phone')}<span>ثبّت المنصة على جوالك</span></a>`}${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(link).join('')}<a href="#" id="logout2">${ico('logout')}<span>خروج</span></a></div></div>`;
   const out = async () => { await sb.auth.signOut(); location.hash = ''; boot(); };
-  $('#newBtn').onclick = async () => (await import('./create.js')).openCreate();
+  const NEW = async () => role() === 'contractor' ? (await import('./cportal.js')).cNew() : (await import('./create.js')).openCreate();
+  $('#newBtn').onclick = NEW;
   $('#logout').onclick = e => { e.preventDefault(); out(); }; $('#logout2').onclick = e => { e.preventDefault(); out(); };
   const ub = $('#userBtn'); ub.onclick = e => { if (e.target.closest('#umenu a')) return ub.classList.remove('open'); ub.classList.toggle('open'); }; ub.onkeydown = e => { if (e.key === 'Enter') ub.classList.toggle('open'); if (e.key === 'Escape') ub.classList.remove('open'); };
   document.addEventListener('click', e => { if (!e.target.closest('#userBtn')) ub.classList.remove('open'); });
@@ -117,7 +121,7 @@ function shell(inner) {
     if (e.target === sheet || a || e.target.closest('[data-shx]')) shClose(); });
   // إزالة تكرار الروابط بين شبكة الاختصارات والقائمة في اللوحة
   { const tk = new Set($$('.shgrid a').map(a => a.dataset.nav)); $$('.sheet .sh > a[data-nav]').forEach(a => { if (tk.has(a.dataset.nav)) a.remove(); }); }
-  const fab = $('#fabBtn'); if (fab) fab.onclick = async () => { try { navigator.vibrate?.(8); } catch (e) { } (await import('./create.js')).openCreate(); };
+  const fab = $('#fabBtn'); if (fab) fab.onclick = async () => { try { navigator.vibrate?.(8); } catch (e) { } NEW(); };
   const ia = $('#instApp'); if (ia) ia.onclick = e => { e.preventDefault(); e.stopPropagation(); installApp(); };
   $('#tback').onclick = () => { if (navDepth > 0) history.back(); else location.hash = '#/' + home(); };
   // النقر على تبويب الشريط السفلي النشط يعيد الصفحة إلى أعلاها
@@ -127,10 +131,10 @@ function shell(inner) {
     $$(`.ngrp[data-grp="${c}"]`).forEach(g => g.classList.toggle('open')); const isOpen = $(`.snav .ngrp[data-grp="${c}"]`)?.classList.contains('open');
     try { let o = JSON.parse(localStorage.getItem('ahc_open') || '[]'); o = isOpen ? [...new Set([...o, c])] : o.filter(x => x !== c); localStorage.setItem('ahc_open', JSON.stringify(o)); } catch (er) { } }));
   $('#gsearch').onclick = openPalette;
-  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); } if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !/input|textarea|select/i.test(document.activeElement?.tagName || '') && !document.querySelector('.mwrap')) { e.preventDefault(); import('./create.js').then(m => m.openCreate()); } });
+  document.addEventListener('keydown', e => { if (role() === 'contractor') return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); } if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !/input|textarea|select/i.test(document.activeElement?.tagName || '') && !document.querySelector('.mwrap')) { e.preventDefault(); import('./create.js').then(m => m.openCreate()); } });
   opsCounts();
   import('./chat.js').then(c => c.startChatBadge()).catch(() => { });
-  if (canRead() || ['facility', 'tech', 'requester'].includes(role())) import('./notif.js').then(n => { n.mountBell($('#bellhost')); n.registerSW(); });
+  if (canRead() || ['facility', 'tech', 'requester', 'contractor'].includes(role())) import('./notif.js').then(n => { n.mountBell($('#bellhost')); n.registerSW(); });
 }
 // عدّادات القائمة: الجديد غير المستلم في كل قسم (يظهر بجانب القسم)، وطلباتي المنتظرة لتأكيدي
 async function opsCounts() {
@@ -231,14 +235,16 @@ async function ensureRef() { if (REF.loaded) return; if (!refLoading) refLoading
 async function route() {
   if (!session.user) return authScreen('login');
   const r0 = role();
-  if (!canRead() && !OPS_ROLES.includes(r0) && r0 !== 'requester') return pendingScreen();
-  const h = location.hash.replace(/^#\/?/, '') || home();
+  if (!canRead() && !OPS_ROLES.includes(r0) && !['requester', 'contractor'].includes(r0)) return pendingScreen();
+  let h = location.hash.replace(/^#\/?/, '') || home();
+  // المقاول: روابط الإشعارات إلى صفحة المشروع تُحوَّل لبوابته، وأي صفحة أخرى إلى «مشاريعي»
+  if (r0 === 'contractor') { const pm = h.match(/^project\/([^/?]+)(?:\/(\w+))?/); if (pm) { location.replace('#/c/p/' + pm[1] + (pm[2] === 'submittals' ? '/sub' : pm[2] === 'docs' || pm[2] === 'drawings' ? '/docs' : '')); return; } if (!/^c(\/|\?|$)/.test(h)) { location.replace('#/c'); return; } }
   const top = h.split(/[/?]/)[0];
   if (!canRead() && !allow(ROUTE_ACCESS[top] || 'read')) { location.hash = '#/' + home(); return; }
   if (Array.isArray(ROUTE_ACCESS[top]) && !allow(ROUTE_ACCESS[top])) { location.hash = '#/' + home(); return; }
   const [path, query] = h.split('?'); const params = new URLSearchParams(query || '');
   const parts = path.split('/'); const main = $('#main'); if (!main) shell('');
-  trackDepth(parts); const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0]); watch(m);
+  trackDepth(parts); const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0] === 'c' && ['sub', 'docs'].includes(parts[1]) ? 'c/' + parts[1] : parts[0]); watch(m);
   const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept', 'exec', 'units'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); }
   try {
     if (HUBR[parts[0]]) { const H = await import('./hub.js'); const hub = HUBR[parts[0]]; await H.mountHub(m, hub, parts[0] === hub ? (params.get('t') || '') : parts[0], params); }
@@ -263,6 +269,8 @@ async function route() {
     else if (parts[0] === 'drawings') { const { mountDrawingsAll } = await import('./docs.js'); await mountDrawingsAll(m, params); }
     else if (parts[0] === 'performance') { const pf = await import('./perf.js'); if (parts[1]) await pf.mountPerson(m, parts[1], params); else await pf.mountPerformance(m, params); }
     else if (parts[0] === 'myupdate') { const { mountMyUpdate } = await import('./workbench.js'); await mountMyUpdate(m, params); }
+    else if (parts[0] === 'c') { const { mountCPortal } = await import('./cportal.js'); await mountCPortal(m, parts, params); }
+    else if (parts[0] === 'contractors') { const { mountContractors } = await import('./contractors.js'); await mountContractors(m); }
     else if (parts[0] === 'chat') { const { mountChat } = await import('./chat.js'); await mountChat(m, params); }
     else if (parts[0] === 'mine') { const { mountMine } = await import('./myprojects.js'); await mountMine(m, params); }
     else if (parts[0] === 'inbox') { const { mountInbox } = await import('./inbox.js'); await mountInbox(m, params); }
