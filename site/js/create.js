@@ -32,6 +32,7 @@ const ACTIONS = [
   ['task', 'مهمة', 'check', 'تكليف بعمل بموعد', canEdit, 'prj', async p => (await import('./tasks.js')).taskForm(null, p, done('المهمة')), { direct: true }],
   ['request', 'طلب', 'inbox', 'طلب على مشروع أو عام', canEdit, 'prj', async p => (await import('./tasks.js')).requestForm(null, p, done('الطلب')), { direct: true }],
   ['challenge', 'تحدٍ أو خطر', 'alert', 'معوّق يحتاج تدخلاً', canEdit, 'prj', async p => (await import('./challenges.js')).chForm(null, p, await (await import('./pfield.js')).projectsForField(), done('التحدي')), { direct: true }],
+  ['minutes', 'محضر من النماذج', 'stamp', 'تسليم موقع، فحص، استلام مواد، حصر، استلام ابتدائي ونهائي', canDocs, 'prj', async p => { location.hash = `#/project/${p.id}/minutes`; }],
   ['treport', 'تقرير فني أو محضر', 'file', 'زيارة، استلام، اجتماع', canEdit, 'prj', async p => { location.hash = `#/treport/new?p=${p.id}`; }],
   ['submittal', 'طلب اعتماد', 'stamp', 'مواد، مخططات، عينات', canEdit, 'prj', async p => (await import('./docs.js')).subForm(null, p, await projectList('submittals', p.id), done('طلب الاعتماد'))],
   ['doc', 'مستند رسمي', 'doc', 'عقد، خطاب، ضمان، تأمين', canDocs, 'prj', async p => (await import('./docs.js')).docForm(null, p, done('المستند'))],

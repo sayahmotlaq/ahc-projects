@@ -221,7 +221,7 @@ export async function mountProject(root, id, tab = 'overview', sub) {
     ['work', 'العمل', 'check', [['tasks', 'المهام'], ['requests', 'الطلبات'], ['challenges', 'التحديات والمخاطر']]],
     ['schedule', 'الجدول الزمني', 'calendar', [['schedule', 'الجدول الزمني']]],
     ['fin', 'المالية', 'coins', [['boq', 'جداول الكميات'], ['payments', 'المستخلصات'], ['changes', 'أوامر التغيير والتمديدات']]],
-    ['docs', 'المستندات', 'doc', [['treports', 'التقارير والمحاضر'], ['creports', 'تقارير المقاول'], ['submittals', 'الاعتمادات'], ['docs', 'المستندات الرسمية'], ['drawings', 'المخططات'], ['specs', 'المواد والمواصفات'], ['tender', 'حزمة الطرح']]],
+    ['docs', 'المستندات', 'doc', [['minutes', 'المحاضر والنماذج'], ['treports', 'التقارير والمحاضر'], ['creports', 'تقارير المقاول'], ['submittals', 'الاعتمادات'], ['docs', 'المستندات الرسمية'], ['drawings', 'المخططات'], ['specs', 'المواد والمواصفات'], ['tender', 'حزمة الطرح']]],
     ['close', 'الإغلاق والضمان', 'clipok', [['closeout', 'الإغلاق والضمان']]]];
   const grp = TG.find(g => g[3].some(x => x[0] === tab)) || TG[0];
   const act0 = await loadActivity();
@@ -244,6 +244,7 @@ export async function mountProject(root, id, tab = 'overview', sub) {
   else if (tab === 'tasks') projectTasks(t, p);
   else if (tab === 'requests') projectRequests(t, p);
   else if (tab === 'payments') projectPayments(t, p);
+  else if (tab === 'minutes') { const { projectMinutes } = await import('./minutes.js'); await projectMinutes(t, p); }
   else if (tab === 'treports') projectTReports(t, p);
   else if (tab === 'changes') projectChanges(t, p);
   else if (tab === 'schedule') { await projectSchedule(t, p); (await import('./creports.js')).schedBanner(t, p).catch(() => { }); }

@@ -8,6 +8,7 @@ export const HUBS = {
     ['challenges', 'التحديات والمخاطر', async (m, p) => (await import('./challenges.js')).mountChallenges(m, p)],
   ] },
   records: { title: 'المستندات والاعتمادات', sub: 'التقارير الفنية والمحاضر، طلبات الاعتماد، المستندات الرسمية، والمخططات لكل المشاريع.', tabs: [
+    ['minutes', 'المحاضر والنماذج', async (m, p) => (await import('./minutes.js')).mountMinutes(m, '', p)],
     ['treports', 'التقارير الفنية والمحاضر', async (m, p) => (await import('./treports.js')).mountTReports(m, p)],
     ['submittals', 'الاعتمادات', async (m, p) => (await import('./docs.js')).mountSubmittals(m, p)],
     ['documents', 'المستندات الرسمية', async (m, p) => (await import('./docs.js')).mountDocsAll(m, p)],

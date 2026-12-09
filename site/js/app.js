@@ -22,7 +22,7 @@ const HUBR = { work: 'work', tasks: 'work', requests: 'work', challenges: 'work'
 // الوصول: read = من يقرأ المنصة كاملة، ops = هم + موظفو الأقسام الفنية، any = الجميع (ومنهم المبلّغ)، أو دور/أدوار محددة
 const OPS_ROLES = ['facility', 'tech'];
 const allow = a => { const r = role(); if (r === 'contractor') return a === 'con' || (Array.isArray(a) && a.includes(r)); if (!a || a === 'any') return true; if (a === 'read') return canRead(); if (a === 'ops') return canRead() || OPS_ROLES.includes(r); return Array.isArray(a) ? a.includes(r) : r === a; };
-const ROUTE_ACCESS = { exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read', qr: 'any', inbox: ['admin', 'engineer', 'clerk', 'coordinator'], coord: ['admin', 'coordinator'], mine: ['admin', 'engineer'], chat: ['admin', 'engineer', 'clerk', 'finance', 'coordinator'], c: ['contractor'], contractors: 'read' };
+const ROUTE_ACCESS = { minutes: 'read', exec: 'read', units: 'ops', services: 'any', standards: 'any', library: 'any', manuals: 'any', tsd: 'ops', dept: 'ops', ops: 'any', fleet: 'any', fm: 'ops', gov: 'ops', settings: 'any', open: 'read', qr: 'any', inbox: ['admin', 'engineer', 'clerk', 'coordinator'], coord: ['admin', 'coordinator'], mine: ['admin', 'engineer'], chat: ['admin', 'engineer', 'clerk', 'finance', 'coordinator'], c: ['contractor'], contractors: 'read' };
 const home = () => { const r = role(); if (r === 'contractor') return 'c'; if (r === 'requester') return 'ops'; if (r === 'viewer') return 'exec'; if (r === 'coordinator') return 'coord'; if (r === 'facility') return 'fm/mine'; if (r === 'head' && session.profile?.unit) return 'dept/' + session.profile.unit; if (OPS_ROLES.includes(r)) return session.profile?.unit ? 'dept/' + session.profile.unit : 'fm'; return 'today'; };
 const bottomFor = () => { const r = role(), u = session.profile?.unit;
   if (r === 'viewer') return [['exec', 'نظرة عامة', 'sparkle'], ['dashboard', 'المشاريع', 'folder'], ['ask', 'اسأل', 'chat'], ['insights', 'المؤشرات', 'chart'], ['more', 'المزيد', 'menu']];
@@ -256,6 +256,7 @@ async function route() {
     else if (parts[0] === 'agreements') { const { mountAgreements } = await import('./agreements.js'); await mountAgreements(m, parts[1] || null); }
     else if (parts[0] === 'services') { const { mountServices } = await import('./services.js'); await mountServices(m, parts[1] || null, params); }
     else if (parts[0] === 'standards') { const { mountStandards } = await import('./standards.js'); await mountStandards(m, params); }
+    else if (parts[0] === 'minutes') { const { mountMinutes } = await import('./minutes.js'); await mountMinutes(m, parts[1] || '', params); }
     else if (parts[0] === 'coord') { const { mountCoord } = await import('./coord.js'); await mountCoord(m, parts[1] || '', params); }
     else if (parts[0] === 'today') { const { mountToday } = await import('./today.js'); await mountToday(m, params); }
     else if (parts[0] === 'dashboard') { const { mountDashboard } = await import('./projects.js'); await mountDashboard(m); }
