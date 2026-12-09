@@ -338,15 +338,18 @@ async function toolMode(mode: string, body: Row, c: Ctx, admin: SupabaseClient, 
       amount: { type: ["number", "null"] }, days: { type: ["integer", "null"] }, start_date: { type: "string", description: DATE_D }, end_date: { type: "string", description: DATE_D }, handover_date: { type: "string", description: DATE_D }, expiry_date: { type: "string", description: DATE_D },
       remarks: { type: "array", items: { type: "string" } }, project_text: { type: "string" }, facility: { type: "string" }, duration_days: { type: ["integer", "null"] } };
     const tool = { name: "sort_item", description: "الوجهة المقترحة للعنصر في المنصة.", input_schema: { type: "object", properties: {
-      target: { type: "string", enum: ["update", "document", "challenge", "discard"], description: "update تحديث على مشروع (ما تم/صور من الموقع/نسبة)، document مستند رسمي (محضر، عقد، ضمان، خطاب، تمديد، أمر تغيير)، challenge مشكلة أو عائق يحتاج متابعة، discard لا يخص أي مشروع أو مكرر/فارغ" },
+      target: { type: "string", enum: ["update", "project", "task", "document", "challenge", "decision", "discard"], description: "update تحديث على مشروع قائم (ما تم/صور من الموقع/نسبة)، project موضوع أو احتياج جديد لا يطابق مشروعاً قائماً ويستحق أن يصير مشروعاً (تطوير، تأهيل، إنشاء، توريد…)، task عمل محدد مطلوب من شخص (راجِع، أرسل، تواصل، جهّز)، document مستند رسمي (محضر، عقد، ضمان، خطاب، تمديد، أمر تغيير)، challenge مشكلة أو عائق على مشروع قائم يحتاج متابعة، decision قرار اتُّخذ أو توجيه من الإدارة يُسجَّل، discard لا يخص أي عمل أو مكرر/فارغ" },
       project_id: { type: "string", description: "معرّف المشروع من القائمة أو فارغ" }, match: { type: "string", enum: ["high", "medium", "low", "none"] },
       summary: { type: "string", description: "سطر واحد يصف العنصر" },
       update: { type: "object", properties: { note: { type: "string", description: "نص التحديث بصياغة مهنية مختصرة" }, progress_actual: { type: ["number", "null"] }, status: { type: "string", enum: ["unchanged", "منتظم", "متأخر", "متعثر"] } } },
       document: { type: "object", properties: docProps },
-      challenge: { type: "object", properties: { title: { type: "string" }, category: { type: "string", enum: ["فني", "تعاقدي", "مالي", "تنظيمي", "إداري", "أخرى"] }, severity: { type: "string", enum: ["منخفضة", "متوسطة", "عالية", "حرجة"] }, action: { type: "string", description: "الإجراء المقترح" } } } },
+      challenge: { type: "object", properties: { title: { type: "string" }, category: { type: "string", enum: ["فني", "تعاقدي", "مالي", "تنظيمي", "إداري", "أخرى"] }, severity: { type: "string", enum: ["منخفضة", "متوسطة", "عالية", "حرجة"] }, action: { type: "string", description: "الإجراء المقترح" } } },
+      project: { type: "object", description: "عند target=project", properties: { name: { type: "string", description: "اسم مشروع مهني مختصر: النوع + المكان، مثل «تأهيل قسم الطوارئ — مستشفى العمران»" }, facility: { type: "string", description: "اسم المنشأة كما ورد" }, type: { type: "string", enum: ["إنشاء جديد", "تجديد وتأهيل", "توسعة", "صيانة وإصلاح", "توريد وتركيب", "أعمال خارجية", "دراسة"] }, notes: { type: "string", description: "نطاق العمل كما فُهم من العنصر" } } },
+      task: { type: "object", description: "عند target=task", properties: { title: { type: "string", description: "المهمة بصيغة فعل أمر" }, assignee_name: { type: "string", description: "اسم الشخص من قائمة الموظفين إن ذُكر" }, due_date: { type: "string", description: DATE_D }, priority: { type: "string", enum: ["low", "normal", "high", "urgent"] }, details: { type: "string" } } },
+      decision: { type: "object", description: "عند target=decision", properties: { text: { type: "string", description: "نص القرار بصياغة رسمية مختصرة: ماذا، ومن المسؤول، ومتى" } } } },
       required: ["target", "summary", "match"] } };
     const r = await oneShot(model, `تفرز ما يرميه موظفو قسم المشاريع بتجمع الأحساء الصحي في «السلة» (نص سريع، صور من الموقع، مستندات ممسوحة) إلى وجهته الصحيحة في المنصة. اقرأ بدقة ولا تخمّن: ما لا يتضح اتركه فارغاً. اليوم ${todayISO()}.`,
-      [...blocks, { type: "text", text: `رمى العنصر: ${who?.full_name ?? ""}\nالنص: «${String(it.body ?? "").slice(0, 3000)}»\nالملفات: ${names.join("، ") || "لا يوجد"}\n\nالمشاريع (المعرّف | الاسم | المنشأة | المرحلة | المقاول | الحالي):\n${P.map(pline).join("\n")}` }], tool, 3000);
+      [...blocks, { type: "text", text: `رمى العنصر: ${who?.full_name ?? ""}\nالنص: «${String(it.body ?? "").slice(0, 3000)}»\nالملفات: ${names.join("، ") || "لا يوجد"}\n\nالموظفون: ${(await c.people()).filter((x: Row) => !["pending", "disabled", "contractor", "requester"].includes(String(x.role))).map((x: Row) => x.full_name).join("، ")}\n\nالمشاريع (المعرّف | الاسم | المنشأة | المرحلة | المقاول | الحالي):\n${P.map(pline).join("\n")}` }], tool, 3000);
     ({ cost, us } = r); const d = r.input; label = "[فرز السلة] " + String(d.summary ?? "").slice(0, 200);
     const p = P.find(x => String(x.id) === String(d.project_id ?? ""));
     const sug = { ...d, project_id: p ? p.id : null, project_name: p ? p.name : null, match: p ? d.match : "none", by: "ai" };
@@ -385,7 +388,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const mode = String(body.mode ?? "chat"), role = String(prof?.role ?? "");
   const TOOLMODE = ["update", "scan", "facmatch", "sort"].includes(mode);
-  const okRole = TOOLMODE ? ((cfg.tool_roles ?? ["admin", "engineer"]).includes(role) || (mode === "sort" && role === "clerk")) : (cfg.roles ?? ["admin", "viewer"]).includes(role);
+  const okRole = TOOLMODE ? ((cfg.tool_roles ?? ["admin", "engineer"]).includes(role) || (mode === "sort" && ["clerk", "coordinator"].includes(role))) : (cfg.roles ?? ["admin", "viewer"]).includes(role);
   if (!prof || !okRole) return J({ error: "forbidden", message: TOOLMODE ? "هذه الخدمة لمهندسي المشاريع ومدراء النظام." : "المساعد غير متاح لدورك حالياً." }, 403);
   if (cfg.enabled === false) return J({ error: "disabled", message: "المساعد موقوف مؤقتاً من الإعدادات." });
   if (!AKEY) return J({ error: "not_configured", message: "المساعد جاهز وينتظر تفعيل مفتاح الخدمة." });

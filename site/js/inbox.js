@@ -5,9 +5,12 @@ import { $, $$, esc, ico, toast, err, modal, field, inp, sel, formData, confirm 
 import { bindMic } from './smart.js';
 
 const ME = () => session.user.id;
-const canSort = () => ['admin', 'engineer', 'clerk'].includes(role());
-const isClerk = () => ['admin', 'clerk'].includes(role());
-const TGT = { update: ['تحديث على مشروع', 'edit'], document: ['مستند رسمي', 'doc'], challenge: ['تحدٍّ يحتاج متابعة', 'alert'], discard: ['لا يخص مشروعاً', 'x'] };
+const canSort = () => ['admin', 'engineer', 'clerk', 'coordinator'].includes(role());
+const isClerk = () => ['admin', 'clerk', 'coordinator'].includes(role());
+// الوجهات: [الاسم، الأيقونة، وصف قصير يظهر في «قرار سريع»]
+const TGT = { update: ['تحديث على مشروع', 'edit', 'ما تم في مشروع قائم'], project: ['مشروع جديد', 'folder', 'يُنشأ مشروع من هذا الموضوع'], task: ['مهمة لشخص', 'check', 'عمل محدد بموعد'],
+  document: ['مستند رسمي', 'doc', 'محضر، خطاب، عقد…'], challenge: ['تحدٍّ يحتاج متابعة', 'alert', 'عائق على مشروع'], decision: ['قرار يُسجَّل', 'flag', 'في سجل القرارات'], discard: ['لا يخص عملاً', 'x', 'يُستبعد'] };
+const PRIO = [['normal', 'عادية'], ['high', 'عالية'], ['urgent', 'عاجلة'], ['low', 'منخفضة']];
 const ST = { new: ['جديد', ''], suggested: ['مقترح من المساعد', 'sky'], presorted: ['جاهز لاعتمادك', 'warn'], done: ['اعتُمد', 'ok'], discarded: ['مُستبعد', ''] };
 const SRC = { bulk: 'أرشيف', email: 'بريد', share: 'مشاركة' };
 const ago = d => { const m = Math.round((Date.now() - new Date(d)) / 6e4); return m < 60 ? `قبل ${Math.max(1, m)} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : `قبل ${Math.round(m / 1440)} يوم`; };
@@ -38,10 +41,10 @@ export async function fieldBar() {
 
 export async function mountInbox(root, params) {
   const MGR = isClerk();
-  let tab = params.get('t') || (MGR ? 'all' : 'mine'), items = [], urls = {}, busy = new Set(), sel = new Set();
+  let tab = params.get('t') || (MGR ? 'all' : 'mine'), items = [], urls = {}, busy = new Set(), picked = new Set();
   const F = { st: params.get('st') || 'open', by: '', owner: '', prj: '', tgt: '', src: '', days: '30', q: '' };
   const files = []; let text = '', capOpen = !MGR;
-  let N = {}, PJ = [], ENG = [];
+  let N = {}, PJ = [], ENG = [], PPL = [], FAC = [];
   const open = i => ['new', 'suggested', 'presorted'].includes(i.status);
   const load = async () => {
     let qq = sb.from('inbox_items').select('*').order('created_at', { ascending: false }).limit(tab === 'all' ? 1000 : 200);
@@ -52,16 +55,18 @@ export async function mountInbox(root, params) {
     items = await q(qq);
     const imgs = items.flatMap(i => (i.files || []).filter(f => /^image\//.test(f.mime || '')).map(f => f.path)).filter(p => !urls[p]).slice(0, 300);
     if (imgs.length) { const { data } = await sb.storage.from('project-files').createSignedUrls(imgs, 3600); (data || []).forEach((d, k) => urls[imgs[k]] = d.signedUrl); }
-    const [{ data: pr }, { data: ps }] = await Promise.all([sb.from('profiles').select('id,full_name,role'), sb.from('projects').select('id,name,engineer_id').eq('archived', false).order('name')]);
-    N = Object.fromEntries((pr || []).map(x => [x.id, x.full_name])); PJ = ps || []; ENG = (pr || []).filter(x => ['admin', 'engineer'].includes(x.role)).sort((a, b) => (a.full_name || '').localeCompare(b.full_name || '', 'ar'));
+    const [{ data: pr }, { data: ps }, { data: fc }] = await Promise.all([sb.from('profiles').select('id,full_name,role'), sb.from('projects').select('id,name,engineer_id').eq('archived', false).order('name'), FAC.length ? { data: FAC } : sb.from('facilities').select('id,name').eq('active', true).order('sort').order('name')]);
+    const byName = (a, b) => (a.full_name || '').localeCompare(b.full_name || '', 'ar');
+    N = Object.fromEntries((pr || []).map(x => [x.id, x.full_name])); PJ = ps || []; FAC = fc || []; ENG = (pr || []).filter(x => ['admin', 'engineer'].includes(x.role)).sort(byName);
+    PPL = (pr || []).filter(x => ['admin', 'engineer', 'clerk', 'coordinator', 'head', 'finance', 'facility', 'tech', 'viewer'].includes(x.role) && x.id !== ME()).sort(byName);
   };
   const tabs = MGR ? [['all', 'لوحة السلة'], ['mine', 'بانتظار اعتمادي'], ['sent', 'ما رميته']] : [['mine', 'بانتظار اعتمادي'], ['sent', 'ما رميته'], ['done', 'المنتهي']];
-  const stOf = i => i.needs_info && open(i) ? ['ينتظر توضيحاً', 'bad'] : i.status === 'presorted' ? ['بانتظار اعتماد المهندس', 'warn'] : ST[i.status];
+  const stOf = i => i.consult && open(i) ? [i.consult.to === ME() ? 'مطلوب رأيك' : 'بانتظار رأي ' + (N[i.consult.to] || ''), 'info'] : i.needs_info && open(i) ? ['ينتظر توضيحاً', 'bad'] : i.status === 'presorted' ? ['بانتظار اعتماد المهندس', 'warn'] : ST[i.status];
   const thumbsOf = i => (i.files || []).map(f => /^image\//.test(f.mime || '') && urls[f.path] ? `<a href="${esc(urls[f.path])}" target="_blank" rel="noopener"><img src="${esc(urls[f.path])}" alt=""></a>` : `<button type="button" class="ib-f" data-open="${esc(f.path)}">${ico(/pdf/.test(f.mime || '') ? 'file' : 'clip')}<span>${esc(f.name || 'ملف')}</span></button>`).join('');
   const sugHtml = i => { const s = i.suggestion || {}, t = TGT[s.target];
     return busy.has(i.id) ? `<div class="ib-s"><span class="ak-typing sm"><i></i><i></i><i></i></span> المساعد يقرأ ويقترح…</div>`
-      : t ? `<div class="ib-s">${ico(t[1])}<b>${t[0]}</b>${s.project_name ? ` ← <a href="#/project/${s.project_id}/overview">${esc(s.project_name)}</a>` : s.target !== 'discard' ? ' <span class="badge warn">بلا مشروع</span>' : ''}${s.summary ? `<small>${esc(s.summary)}</small>` : ''}${s.by && s.by !== 'ai' ? `<small class="muted">جهّزه: ${esc(N[s.by] || '')}</small>` : ''}</div>` : ''; };
-  const threadHtml = i => (i.thread || []).length ? `<div class="ib-thr">${i.thread.map(m => `<div class="ib-m ${m.k}"><b>${esc(N[m.by] || '')}</b> <small class="muted">${({ ask: 'طلب توضيح', reply: 'توضيح', remind: 'تذكير' })[m.k] || ''} · ${ago(m.at)}</small>${m.t ? `<p>${esc(m.t)}</p>` : ''}</div>`).join('')}</div>` : '';
+      : t ? `<div class="ib-s">${ico(t[1])}<b>${t[0]}</b>${s.project_name ? ` ← <a href="#/project/${s.project_id}/overview">${esc(s.project_name)}</a>` : ['update', 'challenge', 'document'].includes(s.target) ? ' <span class="badge warn">بلا مشروع</span>' : s.target === 'task' && s.task?.assignee_name ? ' ← ' + esc(s.task.assignee_name) : ''}${s.summary ? `<small>${esc(s.summary)}</small>` : ''}${s.by && s.by !== 'ai' ? `<small class="muted">جهّزه: ${esc(N[s.by] || '')}</small>` : ''}</div>` : ''; };
+  const threadHtml = i => (i.thread || []).length ? `<div class="ib-thr">${i.thread.map(m => `<div class="ib-m ${m.k}"><b>${esc(N[m.by] || '')}</b> <small class="muted">${({ ask: 'طلب توضيح', reply: 'توضيح', remind: 'تذكير', consult: 'طلب رأي' + (m.to ? ' من ' + esc(N[m.to] || '') : ''), answer: 'الرأي' })[m.k] || ''} · ${ago(m.at)}</small>${m.t ? `<p>${esc(m.t)}</p>` : ''}</div>`).join('')}</div>` : '';
   // بطاقة الموظف (بانتظار اعتمادي / ما رميته / المنتهي)
   const card = i => { const own = i.owner_id === ME() || isAdmin(), thumbs = thumbsOf(i), [sl, sc] = stOf(i);
     return `<div class="ib-card ${i.status}" data-id="${i.id}">
@@ -69,7 +74,8 @@ export async function mountInbox(root, params) {
       ${i.body ? `<p class="ib-b">${esc(i.body)}</p>` : ''}${i.note ? `<small class="muted">${esc(i.note)}</small>` : ''}${thumbs ? `<div class="ib-th">${thumbs}</div>` : ''}
       ${sugHtml(i)}${threadHtml(i)}
       ${i.result?.link ? `<div class="ib-s ok">${ico('check')} <a href="${esc(i.result.link)}">${esc(i.result.label || 'فتح')}</a></div>` : ''}
-      ${['done', 'discarded'].includes(i.status) ? '' : `<div class="ib-a">${i.needs_info && i.created_by === ME() ? `<button class="btn sm primary" data-reply="${i.id}">${ico('edit')} أضف التوضيح</button>` : ''}${own ? `<button class="btn sm primary" data-go="${i.id}">${ico('check')} راجع واعتمد</button>` : ''}
+      ${i.consult && open(i) ? `<div class="ib-cq">${ico('chat')}<div><b>${i.consult.to === ME() ? 'مطلوب رأيك' : 'بانتظار رأي ' + esc(N[i.consult.to] || '')}</b> <small class="muted">سأل ${esc(N[i.consult.by] || '')} · ${ago(i.consult.at)}</small><p>${esc(i.consult.t)}</p></div>${i.consult.to === ME() ? `<button class="btn sm primary" data-ans="${i.id}">${ico('send')} ردّ برأيك</button>` : ''}</div>` : ''}
+      ${['done', 'discarded'].includes(i.status) ? '' : `<div class="ib-a">${i.needs_info && i.created_by === ME() ? `<button class="btn sm primary" data-reply="${i.id}">${ico('edit')} أضف التوضيح</button>` : ''}${own && !(i.consult && i.consult.to === ME()) ? `<button class="btn sm primary" data-go="${i.id}">${ico('check')} راجع واعتمد</button>` : ''}
         ${canSort() ? `<button class="btn sm" data-ai="${i.id}">${ico('sparkle')} ${i.suggestion ? 'أعد الاقتراح' : 'اقترح'}</button>` : ''}${i.created_by === ME() || isAdmin() ? `<button class="btn sm ghost" data-del="${i.id}">حذف</button>` : ''}</div>`}</div>`; };
   // ===== لوحة السلة (للمدير والإداري)
   const filtered = () => items.filter(i => (F.st === 'open' ? open(i) : F.st === 'info' ? i.needs_info && open(i) : F.st === 'done' ? !open(i) : F.st === 'all' ? true : i.status === F.st && !(i.needs_info && F.st !== 'presorted'))
@@ -91,14 +97,14 @@ export async function mountInbox(root, params) {
       <div class="ib-stg">${[['open', 'المفتوح'], ['new', 'وصل'], ['suggested', 'مقترح'], ['presorted', 'بانتظار اعتماد المهندس'], ['info', 'ينتظر توضيحاً'], ['done', 'منتهي'], ['all', 'الكل']].map(([k, l]) => `<button type="button" data-st="${k}" class="${F.st === k ? 'on' : ''}">${l} <b>${cnt(k)}</b></button>`).join('')}</div>
       <div class="filters ib-flt"><input data-f="q" placeholder="بحث في النص والملفات…" value="${esc(F.q)}">${opt('by', creators.map(v => [v, N[v] || '—']), 'من رماه')}${opt('owner', ENG.map(e => [e.id, e.full_name]), 'المسؤول')}${opt('prj', prjs.map(v => [v, PJ.find(p => p.id === v)?.name || '—']), 'المشروع')}
         ${opt('tgt', [...Object.entries(TGT).map(([k, v]) => [k, v[0]]), ['-', 'بلا اقتراح']], 'النوع')}${opt('src', [['app', 'التطبيق'], ['email', 'البريد'], ['bulk', 'الأرشيف']], 'المصدر')}<select data-f="days">${[['7', 'آخر 7 أيام'], ['30', 'آخر 30 يوماً'], ['90', 'آخر 90 يوماً'], ['', 'كل الفترات']].map(([v, t]) => `<option value="${v}" ${F.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      ${L.length ? `<div class="ib-tbl"><div class="ib-tr ib-th2"><label><input type="checkbox" id="ibAll" ${L.every(i => sel.has(i.id)) ? 'checked' : ''}></label><span>العنصر</span><span>من</span><span>المشروع والنوع</span><span>المسؤول</span><span>الحالة</span></div>
+      ${L.length ? `<div class="ib-tbl"><div class="ib-tr ib-th2"><label><input type="checkbox" id="ibAll" ${L.every(i => picked.has(i.id)) ? 'checked' : ''}></label><span>العنصر</span><span>من</span><span>المشروع والنوع</span><span>المسؤول</span><span>الحالة</span></div>
         ${L.map(i => { const s = i.suggestion || {}, t = TGT[s.target], [sl, sc] = stOf(i), f0 = (i.files || [])[0], img = f0 && /^image\//.test(f0.mime || '') && urls[f0.path];
-          return `<div class="ib-tr ${sel.has(i.id) ? 'sel' : ''}" data-row="${i.id}"><label data-stop><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''}></label>
+          return `<div class="ib-tr ${picked.has(i.id) ? 'sel' : ''}" data-row="${i.id}"><label data-stop><input type="checkbox" data-sel="${i.id}" ${picked.has(i.id) ? 'checked' : ''}></label>
             <span class="ib-it">${img ? `<img src="${esc(img)}" alt="">` : `<i class="ib-ic">${ico(f0 ? (/pdf/.test(f0.mime || '') ? 'file' : 'clip') : 'edit')}</i>`}<span><b>${esc((s.summary || i.body || f0?.name || '—').slice(0, 110))}</b><small class="muted">${ago(i.created_at)}${i.source !== 'app' ? ' · ' + SRC[i.source] : ''}${(i.files || []).length ? ` · ${i.files.length} ملف` : ''}</small></span></span>
             <span>${esc(N[i.created_by] || '')}</span>
-            <span>${busy.has(i.id) ? '<span class="ak-typing sm"><i></i><i></i><i></i></span>' : t ? `<b>${esc(s.project_name || (s.target === 'discard' ? '—' : 'بلا مشروع'))}</b><small class="muted">${t[0]}</small>` : '<small class="muted">بلا اقتراح</small>'}</span>
+            <span>${busy.has(i.id) ? '<span class="ak-typing sm"><i></i><i></i><i></i></span>' : t ? `<b>${esc(s.project_name || (s.target === 'project' ? s.project?.name || 'مشروع جديد' : s.target === 'task' ? s.task?.assignee_name || 'مهمة' : ['discard', 'decision'].includes(s.target) ? '—' : 'بلا مشروع'))}</b><small class="muted">${t[0]}</small>` : '<small class="muted">بلا اقتراح</small>'}</span>
             <span>${esc(N[i.owner_id] || '')}</span><span><span class="badge ${sc}">${sl}</span></span></div>`; }).join('')}</div>` : '<div class="empty-boq">لا عناصر مطابقة 👌</div>'}
-      ${sel.size ? `<div class="ib-bulk"><b>${sel.size} محدد</b><select id="bkOwner"><option value="">حوّل لـ…</option>${ENG.map(e => `<option value="${e.id}">${esc(e.full_name)}</option>`).join('')}</select><button class="btn sm" id="bkAi">${ico('sparkle')} أعد الفرز</button>${isAdmin() ? `<button class="btn sm primary" id="bkOk">${ico('check')} اعتمد المحدد</button><button class="btn sm ghost" id="bkX">استبعد</button>` : ''}<button class="btn sm ghost" id="bkClr">إلغاء التحديد</button></div>` : ''}`;
+      ${picked.size ? `<div class="ib-bulk"><b>${picked.size} محدد</b><select id="bkOwner"><option value="">حوّل لـ…</option>${ENG.map(e => `<option value="${e.id}">${esc(e.full_name)}</option>`).join('')}</select><button class="btn sm" id="bkAi">${ico('sparkle')} أعد الفرز</button>${isAdmin() ? `<button class="btn sm primary" id="bkOk">${ico('check')} اعتمد المحدد</button><button class="btn sm ghost" id="bkX">استبعد</button>` : ''}<button class="btn sm ghost" id="bkClr">إلغاء التحديد</button></div>` : ''}`;
   };
   const draw = () => {
     const cap = `<div class="ib-cap" ${capOpen ? '' : 'hidden'}><p class="muted small m0">ارمِ أي شيء الآن ورتّبه بعدين: سطر عن مشروع، صورة من الموقع، خطاب، محضر، ملف. ما فيه خانات.</p>
@@ -115,7 +121,7 @@ export async function mountInbox(root, params) {
     return `<div class="ib-mail">${ico('mail')}<div><b>استقبال البريد: <span dir="ltr">${esc(m.address || 'in@ahc-tsd.com')}</span></b><small>${m.hash ? `مربوط منذ ${new Date(m.paired_at).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn')} — أي بريد من عنوان مسجّل في المنصة يصل لسلة صاحبه` : op ? 'نافذة الربط مفتوحة: أرسل الآن أي رسالة تجريبية إلى العنوان لإتمام الربط' : 'غير مربوط بعد'}</small></div><span class="sp"></span>
       <button class="btn sm" id="mlAl">${ico('users')} عناوين إضافية</button>${m.hash ? `<button class="btn sm" id="mlRe">إعادة الربط</button>` : `<button class="btn sm primary" id="mlPair">${op ? 'تمديد نافذة الربط' : 'افتح نافذة الربط (15 د)'}</button>`}<button class="btn sm" id="mlOn">${m.enabled === false ? 'تشغيل' : 'إيقاف مؤقت'}</button></div>`; };
   const saveMail = async v => { await q(sb.from('settings').update({ value: v }).eq('key', 'mail_in')); MAIL = v; draw(); };
-  const refresh = async () => { await load(); if (isAdmin() && !MAIL) { try { MAIL = (await q(sb.from('settings').select('value').eq('key', 'mail_in').maybeSingle()))?.value || null; } catch (e) { } } sel.forEach(id => { if (!items.some(i => i.id === id)) sel.delete(id); }); draw(); autoNew(); };
+  const refresh = async () => { await load(); if (isAdmin() && !MAIL) { try { MAIL = (await q(sb.from('settings').select('value').eq('key', 'mail_in').maybeSingle()))?.value || null; } catch (e) { } } picked.forEach(id => { if (!items.some(i => i.id === id)) picked.delete(id); }); draw(); autoNew(); };
   let autoRan = false;
   const autoNew = async () => { if (autoRan || !canSort()) return; autoRan = true; const L = items.filter(i => i.status === 'new' && i.source !== 'app' && !i.suggestion).slice(0, 5);
     for (const i of L) { busy.add(i.id); draw(); try { await sortItem(i.id); } catch (e) { } busy.delete(i.id); } if (L.length) { await load(); draw(); } };
@@ -129,7 +135,9 @@ export async function mountInbox(root, params) {
     await modal(`<div class="ib-dr"><div class="ib-h"><span class="badge ${sc}">${sl}</span><span class="muted small">رماه ${esc(N[it.created_by] || '')} · ${ago(it.created_at)}${it.source !== 'app' ? ' · ' + SRC[it.source] : ''}</span><span class="sp"></span><span class="small">المسؤول: <b>${esc(N[it.owner_id] || '—')}</b></span></div>
       ${it.body ? `<p class="ib-b">${esc(it.body)}</p>` : ''}${it.note ? `<small class="muted">${esc(it.note)}</small>` : ''}${thumbsOf(it) ? `<div class="ib-th">${thumbsOf(it)}</div>` : ''}${sugHtml(it)}${threadHtml(it)}
       ${it.result?.link ? `<div class="ib-s ok">${ico('check')} <a href="${esc(it.result.link)}">${esc(it.result.label || 'فتح')}</a></div>` : ''}
-      ${op ? `<div class="ib-a">${own ? `<button class="btn primary" data-d="go">${ico('check')} راجع واعتمد</button>` : ''}${MGR ? `<button class="btn${own ? '' : ' primary'}" data-d="pre">${ico('edit')} جهّز الفرز</button>` : ''}
+      ${it.consult && op ? `<div class="ib-cq">${ico('chat')}<div><b>${it.consult.to === ME() ? 'مطلوب رأيك' : 'بانتظار رأي ' + esc(N[it.consult.to] || '')}</b> <small class="muted">سأل ${esc(N[it.consult.by] || '')} · ${ago(it.consult.at)}</small><p>${esc(it.consult.t)}</p></div>${it.consult.to === ME() ? `<button class="btn sm primary" data-d="ans">${ico('send')} ردّ برأيك</button>` : ''}</div>` : ''}
+      ${op && (own || MGR) ? `<div class="ib-qd"><b>${own ? 'قرار سريع' : 'جهّز الفرز كـ'}</b><div>${Object.entries(TGT).map(([k, v]) => `<button type="button" data-q="${k}" class="${it.suggestion?.target === k ? 'sug' : ''}" title="${esc(v[2])}">${ico(v[1])}<span>${v[0]}</span>${it.suggestion?.target === k ? '<em>مقترح</em>' : ''}</button>`).join('')}</div></div>` : ''}
+      ${op ? `<div class="ib-a">${own ? `<button class="btn primary" data-d="go">${ico('check')} راجع واعتمد</button>` : ''}${own || MGR ? `<button class="btn" data-d="consult">${ico('users')} اطلب رأي</button>` : ''}${MGR ? `<button class="btn${own ? '' : ' primary'}" data-d="pre">${ico('edit')} جهّز الفرز</button>` : ''}
         ${MGR ? `<select data-d="fwd"><option value="">حوّل لمهندس…</option>${ENG.map(e => `<option value="${e.id}">${esc(e.full_name)}</option>`).join('')}</select>` : ''}
         ${MGR || own ? `<button class="btn" data-d="ask">${ico('chat')} اطلب توضيحاً</button>` : ''}${MGR && it.owner_id !== ME() ? `<button class="btn" data-d="remind">${ico('bell')} ذكّر المسؤول</button>` : ''}
         ${canSort() ? `<button class="btn" data-d="ai">${ico('sparkle')} أعد الفرز</button>` : ''}${it.needs_info && it.created_by === ME() ? `<button class="btn primary" data-d="reply">${ico('edit')} أضف التوضيح</button>` : ''}${it.created_by === ME() || isAdmin() ? `<button class="btn ghost" data-d="del">حذف</button>` : ''}</div>` : ''}</div>`,
@@ -137,6 +145,9 @@ export async function mountInbox(root, params) {
         $$('[data-open]', w).forEach(b => b.onclick = async () => { const { data } = await sb.storage.from('project-files').createSignedUrl(b.dataset.open, 3600); if (data?.signedUrl) window.open(data.signedUrl, '_blank'); });
         const act = async (k, v) => { try {
           if (k === 'go' || k === 'pre') { close(); return decide(it, k === 'pre'); }
+          if (k === 'q') { close(); return decide(it, !own, v); }
+          if (k === 'consult') { close(); return consult(it); }
+          if (k === 'ans') { close(); return answer(it); }
           if (k === 'fwd') { if (!v) return; await q(sb.from('inbox_items').update({ owner_id: v, status: 'presorted', suggestion: { ...(it.suggestion || {}), by: ME() } }).eq('id', it.id)); toast('حُوّل إلى ' + (N[v] || '')); }
           else if (k === 'ask') { const t = await askText('طلب توضيح من ' + (N[it.created_by] || 'صاحب العنصر'), 'مثال: أي مشروع تقصد؟ وهل هذه الصور قبل أو بعد التركيب؟'); if (!t) return; await ping(it.id, 'ask', t); toast('أُرسل طلب التوضيح'); }
           else if (k === 'remind') { await ping(it.id, 'remind'); toast('أُرسل التذكير'); }
@@ -145,6 +156,7 @@ export async function mountInbox(root, params) {
           else if (k === 'del') { if (!await confirm('حذف هذا العنصر من السلة؟', 'حذف', true)) return; await q(sb.from('inbox_items').delete().eq('id', it.id)); }
           close(); await refresh(); } catch (x) { err(x); } };
         $$('[data-d]', w).forEach(b => { if (b.tagName === 'SELECT') b.onchange = () => act('fwd', b.value); else b.onclick = () => act(b.dataset.d); });
+        $$('[data-q]', w).forEach(b => b.onclick = () => act('q', b.dataset.q));
       } });
   }
   // تنفيذ اقتراح جاهز دون فتح نموذج (للاعتماد الجماعي): تحديث، تحدٍّ، استبعاد
@@ -181,24 +193,25 @@ export async function mountInbox(root, params) {
     $$('[data-ai]', root).forEach(b => b.onclick = () => autoSort(+b.dataset.ai));
     $$('[data-del]', root).forEach(b => b.onclick = async () => { if (!await confirm('حذف هذا العنصر من السلة؟', 'حذف', true)) return; try { await q(sb.from('inbox_items').delete().eq('id', +b.dataset.del)); await refresh(); } catch (x) { err(x); } });
     $$('[data-go]', root).forEach(b => b.onclick = () => decide(items.find(i => i.id === +b.dataset.go), false));
+    $$('[data-ans]', root).forEach(b => b.onclick = () => answer(items.find(i => i.id === +b.dataset.ans)));
     $$('[data-reply]', root).forEach(b => b.onclick = async () => { const t = await askText('التوضيح', 'اكتب التوضيح المطلوب'); if (!t) return; try { await ping(+b.dataset.reply, 'reply', t); toast('أُرسل التوضيح'); await refresh(); } catch (x) { err(x); } });
     // لوحة السلة
-    $$('[data-st]', root).forEach(b => b.onclick = () => { F.st = b.dataset.st; sel.clear(); draw(); });
+    $$('[data-st]', root).forEach(b => b.onclick = () => { F.st = b.dataset.st; picked.clear(); draw(); });
     $$('[data-f]', root).forEach(c => { const ev = c.tagName === 'INPUT' ? 'oninput' : 'onchange'; c[ev] = async () => { F[c.dataset.f] = c.value; if (c.dataset.f === 'days') { await refresh(); return; } const pos = c.tagName === 'INPUT' ? c.selectionStart : null; draw(); if (pos !== null) { const n = $('[data-f="q"]', root); n.focus(); n.setSelectionRange(pos, pos); } }; });
     $$('[data-own]', root).forEach(b => b.onclick = e => { if (e.target.closest('[data-remind]')) return; F.owner = F.owner === b.dataset.own ? '' : b.dataset.own; draw(); });
     $$('[data-remind]', root).forEach(b => b.onclick = async e => { e.stopPropagation(); try { await ping(+b.dataset.remind, 'remind'); toast('أُرسل التذكير'); } catch (x) { err(x); } });
     $$('[data-row]', root).forEach(r => r.onclick = e => { if (e.target.closest('[data-stop]')) return; drawer(items.find(i => i.id === +r.dataset.row)); });
-    $$('[data-sel]', root).forEach(c => c.onchange = () => { c.checked ? sel.add(+c.dataset.sel) : sel.delete(+c.dataset.sel); draw(); });
-    const all = $('#ibAll', root); if (all) all.onchange = () => { filtered().forEach(i => all.checked ? sel.add(i.id) : sel.delete(i.id)); draw(); };
-    const S = () => items.filter(i => sel.has(i.id));
-    const bo = $('#bkOwner', root); if (bo) bo.onchange = async () => { if (!bo.value) return; try { for (const i of S().filter(open)) await q(sb.from('inbox_items').update({ owner_id: bo.value, status: 'presorted', suggestion: { ...(i.suggestion || {}), by: ME() } }).eq('id', i.id)); toast(`حُوّل ${sel.size} عنصراً إلى ${N[bo.value] || ''}`); sel.clear(); await refresh(); } catch (x) { err(x); } };
-    const ba = $('#bkAi', root); if (ba) ba.onclick = async () => { const L = S().filter(open); sel.clear(); for (const i of L) { busy.add(i.id); draw(); try { await sortItem(i.id); } catch (e) { toast(e.message, 'bad'); break; } busy.delete(i.id); } busy.clear(); await refresh(); };
+    $$('[data-sel]', root).forEach(c => c.onchange = () => { c.checked ? picked.add(+c.dataset.sel) : picked.delete(+c.dataset.sel); draw(); });
+    const all = $('#ibAll', root); if (all) all.onchange = () => { filtered().forEach(i => all.checked ? picked.add(i.id) : picked.delete(i.id)); draw(); };
+    const S = () => items.filter(i => picked.has(i.id));
+    const bo = $('#bkOwner', root); if (bo) bo.onchange = async () => { if (!bo.value) return; try { for (const i of S().filter(open)) await q(sb.from('inbox_items').update({ owner_id: bo.value, status: 'presorted', suggestion: { ...(i.suggestion || {}), by: ME() } }).eq('id', i.id)); toast(`حُوّل ${picked.size} عنصراً إلى ${N[bo.value] || ''}`); picked.clear(); await refresh(); } catch (x) { err(x); } };
+    const ba = $('#bkAi', root); if (ba) ba.onclick = async () => { const L = S().filter(open); picked.clear(); for (const i of L) { busy.add(i.id); draw(); try { await sortItem(i.id); } catch (e) { toast(e.message, 'bad'); break; } busy.delete(i.id); } busy.clear(); await refresh(); };
     const bok = $('#bkOk', root); if (bok) bok.onclick = async () => { const L = S().filter(open), ok = L.filter(i => i.suggestion?.target === 'discard' || (['update', 'challenge'].includes(i.suggestion?.target) && i.suggestion?.project_id));
       if (!ok.length) return toast('لا يوجد في المحدد ما يُعتمد مباشرة (المستندات تُراجع واحداً واحداً)', 'bad');
       if (!await confirm(`اعتماد وتنفيذ ${ok.length} من ${L.length} عنصراً كما اقترحها المساعد/الإداري (تحديثات، تحديات، استبعاد)؟${L.length > ok.length ? ' المستندات وما بلا مشروع تبقى للمراجعة الفردية.' : ''}`, 'اعتمد ونفّذ')) return;
-      let n = 0; for (const i of ok) { try { if (await execSug(i)) n++; } catch (x) { err(x); } } toast(`اعتُمد ${n} عنصراً`); sel.clear(); await refresh(); };
-    const bx = $('#bkX', root); if (bx) bx.onclick = async () => { if (!await confirm(`استبعاد ${sel.size} عنصراً؟`, 'استبعد', true)) return; try { for (const i of S().filter(open)) await q(sb.from('inbox_items').update({ status: 'discarded' }).eq('id', i.id)); sel.clear(); await refresh(); } catch (x) { err(x); } };
-    const bc = $('#bkClr', root); if (bc) bc.onclick = () => { sel.clear(); draw(); };
+      let n = 0; for (const i of ok) { try { if (await execSug(i)) n++; } catch (x) { err(x); } } toast(`اعتُمد ${n} عنصراً`); picked.clear(); await refresh(); };
+    const bx = $('#bkX', root); if (bx) bx.onclick = async () => { if (!await confirm(`استبعاد ${picked.size} عنصراً؟`, 'استبعد', true)) return; try { for (const i of S().filter(open)) await q(sb.from('inbox_items').update({ status: 'discarded' }).eq('id', i.id)); picked.clear(); await refresh(); } catch (x) { err(x); } };
+    const bc = $('#bkClr', root); if (bc) bc.onclick = () => { picked.clear(); draw(); };
   };
   // ---------- عناوين بريد إضافية (لمدير النظام): بريد العمل إلى جانب بريد الحساب
   async function aliases() {
@@ -222,42 +235,73 @@ export async function mountInbox(root, params) {
     for (let k = 0; k < ids.length; k++) { set(`المساعد يقرأ ${k + 1} من ${ids.length}`, 50 + (k / ids.length) * 50); try { await sortItem(ids[k]); } catch (e) { if (/سقف|حد/.test(e.message)) { toast(e.message, 'bad'); break; } } }
     w?.close?.(); toast(`رُفع ${ids.length} ملفاً وفُرز`); tab = MGR ? 'all' : 'sent'; history.replaceState(null, '', '#/inbox?t=' + tab); await refresh();
   }
-  // ---------- الفرز والاعتماد: ownerMode=false ينفّذ (للمهندس المسؤول)، presort=true يحفظ الاقتراح فقط (للإداري)
-  async function decide(it, presort) {
-    const s = it.suggestion || {}; let target = s.target || 'update';
+  // ---------- الفرز والاعتماد: presort=false ينفّذ (للمسؤول)، presort=true يحفظ الاقتراح فقط ويرسله للمسؤول (للإداري والمنسق)
+  async function decide(it, presort, preset) {
+    if (!it) return;
+    const s = it.suggestion || {}; let target = preset || s.target || 'update';
     const myP = PJ.filter(p => p.engineer_id === ME()), others = PJ.filter(p => p.engineer_id !== ME());
-    const pOpts = `<option value="">— اختر المشروع —</option>${myP.length ? `<optgroup label="مشاريعي">${myP.map(p => `<option value="${p.id}" ${p.id === s.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}<optgroup label="كل المشاريع">${others.map(p => `<option value="${p.id}" ${p.id === s.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`;
-    const u = s.update || {}, c = s.challenge || {};
+    const pOpts = (cur, none = '— اختر المشروع —') => `<option value="">${none}</option>${myP.length ? `<optgroup label="مشاريعي">${myP.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}<optgroup label="كل المشاريع">${others.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`;
+    const u = s.update || {}, c = s.challenge || {}, pj = s.project || {}, tk = s.task || {}, dc = s.decision || {};
+    const body1 = (it.body || '').split('\n— توضيح')[0].trim();
+    const facGuess = pj.facility_id || FAC.find(f => pj.facility && (f.name.includes(pj.facility) || pj.facility.includes(f.name)))?.id || '';
+    const pplGuess = tk.assignee_id || PPL.find(x => tk.assignee_name && (x.full_name || '').includes(tk.assignee_name))?.id || '';
+    const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
     const html = `<form id="dF" class="pgrid">
       ${it.body ? `<p class="ib-b wide">${esc(it.body)}</p>` : ''}
-      ${field('الوجهة', `<div class="wb-seg" id="dT">${Object.entries(TGT).map(([k, v]) => `<button type="button" data-t="${k}" class="${k === target ? 'on' : ''}">${v[0]}</button>`).join('')}</div>`, 'wide')}
-      ${field('المشروع', `<select name="project_id">${pOpts}</select>`, 'wide dP')}
-      <div class="wide pgrid dX" data-for="update">${field('نص التحديث', `<textarea name="u_note" rows="3">${esc(u.note || it.body || '')}</textarea>`, 'wide')}${field('الإنجاز الفعلي % (اختياري)', inp('u_prog', u.progress_actual ?? '', 'type="number" min="0" max="100"'))}${field('الحالة', sel('u_status', [['unchanged', 'بلا تغيير'], ['منتظم', 'منتظم'], ['متأخر', 'متأخر'], ['متعثر', 'متعثر']], u.status || 'unchanged'))}</div>
-      <div class="wide pgrid dX" data-for="challenge">${field('التحدي', `<textarea name="c_title" rows="2">${esc(c.title || it.body || '')}</textarea>`, 'wide')}${field('التصنيف', sel('c_cat', ['فني', 'تعاقدي', 'مالي', 'تنظيمي', 'إداري', 'أخرى'], c.category || 'فني'))}${field('الأثر', sel('c_sev', ['منخفضة', 'متوسطة', 'عالية', 'حرجة'], c.severity || 'متوسطة'))}${field('الإجراء المقترح', inp('c_action', c.action || ''), 'wide')}</div>
+      ${field('الوجهة', `<div class="wb-seg ib-seg" id="dT">${Object.entries(TGT).map(([k, v]) => `<button type="button" data-t="${k}" class="${k === target ? 'on' : ''}">${ico(v[1])} ${v[0]}</button>`).join('')}</div>`, 'wide')}
+      ${field('المشروع', `<select name="project_id">${pOpts(s.project_id)}</select>`, 'wide dP')}
+      <div class="wide pgrid dX" data-for="update">${field('نص التحديث', `<textarea name="u_note" rows="3">${esc(u.note || body1)}</textarea>`, 'wide')}${field('الإنجاز الفعلي % (اختياري)', inp('u_prog', u.progress_actual ?? '', 'type="number" min="0" max="100"'))}${field('الحالة', sel('u_status', [['unchanged', 'بلا تغيير'], ['منتظم', 'منتظم'], ['متأخر', 'متأخر'], ['متعثر', 'متعثر']], u.status || 'unchanged'))}</div>
+      <div class="wide pgrid dX" data-for="project">${field('اسم المشروع *', inp('p_name', pj.name || (s.summary || body1).slice(0, 120)), 'wide')}${field('المنشأة', sel('p_fac', [['', '— غير محددة —'], ...FAC.map(f => [f.id, f.name])], facGuess))}${field('نوع المشروع', sel('p_type', ['إنشاء جديد', 'تجديد وتأهيل', 'توسعة', 'صيانة وإصلاح', 'توريد وتركيب', 'أعمال خارجية', 'دراسة'], pj.type || 'تجديد وتأهيل'))}${field('المهندس المسؤول', sel('p_eng', [['', '— يُحدَّد لاحقاً —'], ...ENG.map(e => [e.id, e.full_name])], pj.engineer_id || ''))}${field('نطاق العمل / ملاحظات', `<textarea name="p_notes" rows="3">${esc(pj.notes || body1)}</textarea>`, 'wide')}<p class="muted small wide m0">يُفتح بعدها نموذج المشروع كاملاً معبّأً لتراجعه وتحفظه، وتنتقل مرفقات العنصر إلى المشروع.</p></div>
+      <div class="wide pgrid dX" data-for="task">${field('المهمة *', inp('t_title', tk.title || (s.summary || body1).slice(0, 160)), 'wide')}${field('إلى', sel('t_to', [['', '— اختر الشخص —'], [ME(), 'أنا'], ...PPL.map(x => [x.id, x.full_name])], pplGuess))}${field('الموعد', inp('t_due', tk.due_date || in7, 'type="date"'))}${field('الأولوية', sel('t_prio', PRIO, tk.priority || 'normal'))}${field('مشروع مرتبط (اختياري)', `<select name="t_pid">${pOpts(s.project_id, '— بلا مشروع —')}</select>`)}${field('التفاصيل', `<textarea name="t_det" rows="2">${esc(tk.details || body1)}</textarea>`, 'wide')}</div>
+      <div class="wide pgrid dX" data-for="challenge">${field('التحدي', `<textarea name="c_title" rows="2">${esc(c.title || body1)}</textarea>`, 'wide')}${field('التصنيف', sel('c_cat', ['فني', 'تعاقدي', 'مالي', 'تنظيمي', 'إداري', 'أخرى'], c.category || 'فني'))}${field('الأثر', sel('c_sev', ['منخفضة', 'متوسطة', 'عالية', 'حرجة'], c.severity || 'متوسطة'))}${field('الإجراء المقترح', inp('c_action', c.action || ''), 'wide')}</div>
+      <div class="wide pgrid dX" data-for="decision">${field('نص القرار *', `<textarea name="d_text" rows="3" placeholder="مثال: اعتماد طرح مشروع … على ميزانية …، والمسؤول …">${esc(dc.text || '')}</textarea>`, 'wide')}${field('مشروع مرتبط (اختياري)', `<select name="d_pid">${pOpts(s.project_id, '— بلا مشروع —')}</select>`, 'wide')}<p class="muted small wide m0">يُسجَّل في «سجل القرارات» ويظهر في محادثة القسم${presort ? '' : ' باسمك'}.</p></div>
       <div class="wide dX muted small" data-for="document">${(it.files || []).some(f => /pdf|image/.test(f.mime || '')) ? 'تُفتح بعد «متابعة» شاشة مراجعة المستند بكل حقوله (النوع، الرقم، التاريخ، الجهة…) لتعتمدها.' : '<span class="badge warn">لا يوجد ملف صورة أو PDF في العنصر</span>'}</div>
-      <div class="wide dX muted small" data-for="discard">يُستبعد العنصر ولا يُضاف لأي مشروع (يبقى في «المنتهي»).</div>
-      <div class="btnrow end wide"><span class="muted small">${presort ? 'يُحفظ كفرز جاهز، ويُرسل للمهندس المسؤول ليعتمده.' : 'التنفيذ باعتمادك بصفتك المسؤول.'}</span><span class="sp"></span><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">${presort ? 'حفظ الفرز' : ico('check') + ' اعتمد ونفّذ'}</button></div></form>`;
+      <div class="wide dX muted small" data-for="discard">يُستبعد العنصر ولا يُضاف لأي عمل (يبقى في «المنتهي»).</div>
+      <div class="btnrow end wide"><span class="muted small">${presort ? 'يُحفظ كفرز جاهز، ويُرسل للمسؤول ليعتمده.' : 'التنفيذ باعتمادك بصفتك المسؤول.'}</span><span class="sp"></span><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">${presort ? 'حفظ الفرز' : ico('check') + ' اعتمد ونفّذ'}</button></div></form>`;
     await modal(html, { title: presort ? 'تجهيز الفرز' : 'راجع واعتمد', wide: true, onOpen: (w, close) => {
-      const tog = () => { $$('.dX', w).forEach(x => x.hidden = x.dataset.for !== target); $('.dP', w).hidden = target === 'discard'; $$('#dT [data-t]', w).forEach(b => b.classList.toggle('on', b.dataset.t === target)); };
+      const tog = () => { $$('.dX', w).forEach(x => x.hidden = x.dataset.for !== target); $('.dP', w).hidden = !['update', 'challenge', 'document'].includes(target); $$('#dT [data-t]', w).forEach(b => b.classList.toggle('on', b.dataset.t === target)); };
       $$('#dT [data-t]', w).forEach(b => b.onclick = () => { target = b.dataset.t; tog(); }); tog();
       $('#dF', w).onsubmit = async e => { e.preventDefault(); const v = formData(e.target), btn = $('button.primary', w), pid = v.project_id || null;
-        if (target !== 'discard' && !pid && target !== 'document') return toast('اختر المشروع', 'bad');
-        const sug = { ...s, target, project_id: pid, project_name: PJ.find(p => p.id === pid)?.name || null, update: { note: v.u_note, progress_actual: v.u_prog === '' ? null : Number(v.u_prog), status: v.u_status }, challenge: { title: v.c_title, category: v.c_cat, severity: v.c_sev, action: v.c_action } };
+        if (['update', 'challenge'].includes(target) && !pid) return toast('اختر المشروع', 'bad');
+        if (target === 'project' && !v.p_name.trim()) return toast('اكتب اسم المشروع', 'bad');
+        if (target === 'task' && (!v.t_title.trim() || !v.t_to)) return toast('اكتب المهمة واختر الشخص', 'bad');
+        if (target === 'decision' && v.d_text.trim().length < 6) return toast('اكتب نص القرار', 'bad');
+        const linked = target === 'task' ? v.t_pid : target === 'decision' ? v.d_pid : ['update', 'challenge', 'document'].includes(target) ? pid : null;
+        const sug = { ...s, target, project_id: linked || null, project_name: PJ.find(p => p.id === linked)?.name || null,
+          update: { note: v.u_note, progress_actual: v.u_prog === '' ? null : Number(v.u_prog), status: v.u_status }, challenge: { title: v.c_title, category: v.c_cat, severity: v.c_sev, action: v.c_action },
+          project: { name: v.p_name.trim(), facility_id: v.p_fac ? +v.p_fac : null, type: v.p_type, engineer_id: v.p_eng || null, notes: v.p_notes }, task: { title: v.t_title.trim(), assignee_id: v.t_to || null, due_date: v.t_due || null, priority: v.t_prio, details: v.t_det },
+          decision: { text: v.d_text.trim() } };
         btn.disabled = true;
         try {
-          if (presort) { if (!s.by || s.by === 'ai') sug.by = ME(); await q(sb.from('inbox_items').update({ suggestion: sug, status: target === 'discard' ? 'presorted' : 'presorted' }).eq('id', it.id)); toast('حُفظ الفرز وأُرسل للمسؤول'); close(); return refresh(); }
+          if (presort) { if (!s.by || s.by === 'ai') sug.by = ME(); await q(sb.from('inbox_items').update({ suggestion: sug, status: 'presorted' }).eq('id', it.id)); toast('حُفظ الفرز وأُرسل للمسؤول'); close(); return refresh(); }
           let result = null;
           if (target === 'discard') { await q(sb.from('inbox_items').update({ suggestion: sug, status: 'discarded' }).eq('id', it.id)); close(); return refresh(); }
+          const attach = async (ref, project_id) => { const fs = it.files || []; if (fs.length) await q(sb.from('attachments').insert(fs.map(f => ({ ref, project_id, name: f.name, path: f.path, size: f.size || 0, mime: f.mime || '', by_user: ME() })))); };
           if (target === 'update') {
             const upd = {}; if (v.u_prog !== '') upd.progress_actual = Math.max(0, Math.min(100, Math.round(Number(v.u_prog)))); if (v.u_status !== 'unchanged') upd.status_note = v.u_status === 'منتظم' ? null : v.u_status;
             if (Object.keys(upd).length) await q(sb.from('projects').update(upd).eq('id', pid));
             const body = (v.u_note || '').trim() + (upd.progress_actual !== undefined ? ` · الإنجاز الفعلي ${upd.progress_actual}%` : '') + (v.u_status !== 'unchanged' ? ` · الحالة: ${v.u_status}` : '') + ((it.files || []).length ? ' · مرفقات من الموقع' : '');
             const r = await q(sb.from('project_updates').insert({ project_id: pid, kind: 'note', body: body || 'تحديث من السلة', happened_on: today(), created_by: ME() }).select('id').single());
-            const fs = it.files || []; if (fs.length) await q(sb.from('attachments').insert(fs.map(f => ({ ref: 'pupd:' + r.id, project_id: pid, name: f.name, path: f.path, size: f.size || 0, mime: f.mime || '', by_user: ME() }))));
+            await attach('pupd:' + r.id, pid);
             result = { target, id: r.id, link: `#/project/${pid}/updates`, label: 'فتح التحديث في المشروع' };
           } else if (target === 'challenge') {
             const r = await q(sb.from('challenges').insert({ project_id: pid, title: v.c_title.trim(), category: v.c_cat, severity: v.c_sev, likelihood: 'متوسطة', action: v.c_action.trim(), detected_on: today(), created_by: ME() }).select('id').single());
             result = { target, id: r.id, link: `#/project/${pid}/challenges`, label: 'فتح التحدي' };
+          } else if (target === 'project') {
+            close(); const { editProject } = await import('./projects.js'); const P = sug.project;
+            const id = await new Promise(res => { editProject({ _new: true, name: P.name, facility_id: P.facility_id, facility: FAC.find(f => f.id === P.facility_id)?.name || '', type: P.type, engineer_id: P.engineer_id || (role() === 'engineer' ? ME() : null), notes: P.notes }, res).then(() => res(null)); });
+            if (!id) return toast('لم يُنشأ المشروع — العنصر باقٍ في السلة', 'bad');
+            const r = await q(sb.from('project_updates').insert({ project_id: id, kind: 'note', body: 'أُنشئ المشروع من «السلة»' + (body1 ? ': ' + body1.slice(0, 800) : ''), happened_on: today(), created_by: ME() }).select('id').single());
+            await attach('pupd:' + r.id, id);
+            result = { target, id, link: `#/project/${id}/overview`, label: 'فتح المشروع' }; sug.project_id = id; sug.project_name = P.name;
+          } else if (target === 'task') {
+            const T = sug.task, r = await q(sb.from('tasks').insert({ title: T.title, details: T.details || null, assignee_id: T.assignee_id, assignee_name: N[T.assignee_id] || '', due_date: T.due_date, priority: T.priority, project_id: linked || null, created_by: ME() }).select('id').single());
+            if ((it.files || []).length) await attach('task:' + r.id, linked || null);
+            result = { target, id: r.id, link: '#/work', label: 'المهمة عند ' + (T.assignee_id === ME() ? 'ك' : N[T.assignee_id] || '') };
+          } else if (target === 'decision') {
+            const m = await q(sb.from('chat_messages').insert({ room: 'team', body: 'قرار: ' + sug.decision.text, project_id: linked || null, files: it.files || [] }).select('id').single());
+            const r = await q(sb.rpc('chat_mark', { p_id: m.id, p_kind: 'decision', p_payload: {} })); if (r?.error) throw new Error('تعذّر تسجيل القرار: ' + r.error);
+            result = { target, id: m.id, link: linked ? `#/project/${linked}/chat` : '#/chat?l=dec', label: 'فتح سجل القرارات' };
           } else if (target === 'document') {
             const f = (it.files || []).find(x => /pdf|image/.test(x.mime || '')); if (!f) { btn.disabled = false; return toast('لا يوجد ملف مستند', 'bad'); }
             close(); const { reviewStored } = await import('./smart.js');
@@ -266,10 +310,24 @@ export async function mountInbox(root, params) {
             await q(sb.from('inbox_items').update({ suggestion: sug }).eq('id', it.id));
           }
           await q(sb.from('inbox_items').update({ status: 'done', result, ...(target === 'document' ? {} : { suggestion: sug }) }).eq('id', it.id));
-          toast('اعتُمد ونُفّذ ✓'); if (target !== 'document') close(); await refresh();
+          toast('اعتُمد ونُفّذ ✓'); if (!['document', 'project'].includes(target)) close(); await refresh();
         } catch (x) { btn.disabled = false; err(x); }
       };
     } });
+  }
+  // «اطلب رأي»: يذهب العنصر لشخص بسؤال، ويعود لك مع رأيه
+  async function consult(it) {
+    await modal(`<form id="cF" class="pgrid">${it.body ? `<p class="ib-b wide">${esc(it.body.slice(0, 400))}</p>` : ''}
+      ${field('من؟', sel('to', [['', '— اختر الشخص —'], ...PPL.map(x => [x.id, x.full_name])], ''), 'wide')}
+      ${field('السؤال', `<textarea name="t" rows="3" placeholder="مثال: نحوّل هذا لمشروع جديد على ميزانية التشغيل؟ أو نضمه لمشروع المداخل؟"></textarea>`, 'wide')}
+      <p class="muted small wide m0">يصله إشعار، ويبقى العنصر عنده حتى يرد، ثم يرجع لك مع رأيه لتقرر.</p>
+      <div class="btnrow end wide"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">${ico('send')} أرسل</button></div></form>`,
+      { title: 'اطلب رأي', wide: true, onOpen: (w, close) => { $('#cF', w).onsubmit = async e => { e.preventDefault(); const v = formData(e.target); if (!v.to || v.t.trim().length < 3) return toast('اختر الشخص واكتب السؤال', 'bad');
+        try { const r = await q(sb.rpc('inbox_consult', { p_id: it.id, p_to: v.to, p_text: v.t.trim() })); if (r?.error) throw new Error({ forbidden: 'غير مصرح', closed: 'العنصر منتهٍ', to: 'اختر شخصاً آخر' }[r.error] || r.error); toast('أُرسل إلى ' + (N[v.to] || '')); close(); await refresh(); } catch (x) { err(x); } }; } });
+  }
+  async function answer(it) {
+    if (!it) return; const t = await askText('رأيك — ' + (N[it.consult?.by] || ''), it.consult?.t || 'اكتب رأيك'); if (!t) return;
+    try { const r = await q(sb.rpc('inbox_answer', { p_id: it.id, p_text: t })); if (r?.error) throw new Error(r.error === 'forbidden' ? 'غير مصرح' : r.error); toast('أُرسل رأيك'); await refresh(); } catch (x) { err(x); }
   }
   await refresh();
   const iid = +params.get('i'); if (iid) { let it = items.find(i => i.id === iid); if (!it) { try { it = await q(sb.from('inbox_items').select('*').eq('id', iid).maybeSingle()); } catch (e) { } } if (it) drawer(it); }

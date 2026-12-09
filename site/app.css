@@ -2301,3 +2301,18 @@ body.kb .ihint{display:none}
   .fmround-h>div{flex-basis:100%}.fmround-h .btn{flex:1}
   .fmcomp-l{grid-template-columns:1fr}
 }
+
+/* ===== update161: السلة مكان قرار ===== */
+.ib-qd{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;background:var(--surface)}
+.ib-qd>b{display:block;font-size:13px;color:var(--navy);margin-bottom:8px}
+.ib-qd>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+.ib-qd button{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 6px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--text);transition:border-color var(--dur),background var(--dur)}
+.ib-qd button svg{width:20px;height:20px;color:var(--blue)}
+.ib-qd button:hover{border-color:var(--lblue);background:var(--sky2)}
+.ib-qd button.sug{border-color:var(--lblue);background:var(--sky2)}
+.ib-qd button em{position:absolute;top:-7px;inset-inline-start:6px;font-style:normal;font-size:10.5px;background:var(--lblue);color:#fff;border-radius:8px;padding:0 6px}
+.ib-cq{display:flex;gap:10px;align-items:flex-start;background:var(--infobg);border-inline-start:3px solid var(--info);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px}
+.ib-cq>svg{width:18px;height:18px;color:var(--info);flex:none;margin-top:2px}.ib-cq>div{flex:1;min-width:0}.ib-cq p{margin:4px 0 0;white-space:pre-wrap}
+.ib-m.consult{background:var(--infobg);border-inline-start:3px solid var(--info)}.ib-m.answer{background:#EEF8F1;border-inline-start:3px solid #2E8B57}
+.ib-seg{flex-wrap:wrap}.ib-seg button{display:inline-flex;align-items:center;gap:5px;flex:1 1 auto}.ib-seg button svg{width:15px;height:15px}
+@media(max-width:900px){.ib-qd>div{grid-template-columns:repeat(3,1fr)}.ib-seg button{flex:1 1 30%;font-size:12px;padding:8px 6px}}

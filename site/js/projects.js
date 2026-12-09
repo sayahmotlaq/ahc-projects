@@ -162,7 +162,7 @@ export async function mountProjects(root, params) {
 }
 
 export async function editProject(p, done) {
-  const isNew = !p; await loadProfiles(); const facs = await q(sb.from('facilities').select('id,name,kind').eq('active', true).order('sort').order('name')).catch(() => []);
+  const isNew = !p || !!p._new; await loadProfiles(); const facs = await q(sb.from('facilities').select('id,name,kind').eq('active', true).order('sort').order('name')).catch(() => []);
   const engs = [['', '—'], ...profiles.filter(x => ['admin', 'engineer'].includes(x.role)).map(x => [x.id, x.full_name])];
   const html = `<form id="f" class="pgrid">
     ${field('اسم المشروع *', inp('name', p?.name || '', 'required'), 'wide')}
