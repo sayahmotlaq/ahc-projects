@@ -55,7 +55,7 @@ async function projectPage(root, id, tab, params) {
   const p = PJ.find(x => x.id === id);
   if (!p) { root.innerHTML = `<div class="empty-boq">هذا المشروع غير متاح لحسابكم.</div><p class="c"><a class="btn" href="#/c">مشاريعي</a></p>`; return; }
   const st = stageOf(p.stage);
-  const TABS = [['overview', 'نظرة عامة', 'dash'], ['sub', 'طلبات الاعتماد', 'stamp'], ['rep', 'التقارير', 'clipok'], ['sched', 'الجدول الزمني', 'calendar'], ['docs', 'المستندات والمخططات', 'doc']];
+  const TABS = [['overview', 'نظرة عامة', 'dash'], ['sub', 'طلبات الاعتماد', 'stamp'], ['rep', 'التقارير', 'clipok'], ['sched', 'الجدول الزمني', 'calendar'], ['claims', 'المستخلصات', 'coins'], ['docs', 'المستندات والمخططات', 'doc']];
   root.innerHTML = `<div class="phead"><div class="crumb"><a href="#/c">مشاريعي</a><span class="sep">‹</span><span>${esc(p.name)}</span></div>
     <div class="ptitle"><div><h1>${esc(p.name)}</h1><div class="muted small">${esc(p.facility || '')}${p.ref ? ` · <span class="ltr">${esc(p.ref)}</span>` : ''}</div></div><div class="btnrow"><span class="badge" style="--c:${st.color}">${esc(st.ar)}</span><button class="btn primary" data-new="${p.id}">${ico('plus')} طلب اعتماد</button></div></div>
     <div class="tabs">${TABS.map(([k, t, i]) => `<a href="#/c/p/${p.id}/${k}" class="${tab === k ? 'on' : ''}">${ico(i)} ${t}${k === 'sub' && p.sub_open ? ` <em class="tcnt">${p.sub_open}</em>` : ''}${k === 'rep' && repDue(p) ? ' <em class="tcnt bad">!</em>' : ''}</a>`).join('')}</div></div><div id="ctab"></div>`;
@@ -65,6 +65,7 @@ async function projectPage(root, id, tab, params) {
   if (tab === 'docs') return docsPage(t, p);
   if (tab === 'rep') return (await import('./creports.js')).cReportsPage(t, p, params, () => load(true));
   if (tab === 'sched') return (await import('./creports.js')).cSchedPage(t, p);
+  if (tab === 'claims') return (await import('./cclaims.js')).cClaimsPage(t, p, params);
   const V = (k, v) => v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : '';
   const dl = daysTo(p.end_date);
   t.innerHTML = `<div class="pcard"><div class="kvs">${V('المنشأة', esc(p.facility || ''))}${V('نوع المشروع', esc(p.type || ''))}${V('صفتكم', p.kind === 'sub' ? 'مقاول باطن' : 'المقاول الرئيسي')}${V('المرحلة', esc(st.ar))}${V('تاريخ البدء', dateAr(p.start_date))}${V('تاريخ الانتهاء', p.end_date ? dateAr(p.end_date) + (dl !== null && p.stage === 'execution' ? ` <small class="${dl < 0 ? 'bad' : ''}">(${dl < 0 ? 'متجاوز ' + -dl : 'باقي ' + dl} يوماً)</small>` : '') : '')}${V('مدة العقد', p.duration_days ? p.duration_days + ' يوماً' : '')}${p.contract_value ? V('قيمة العقد (قبل الضريبة)', Number(p.contract_value).toLocaleString('en') + ' ر.س') : ''}${V('الاستلام الابتدائي', dateAr(p.handover_initial_date))}${V('نهاية الضمان', dateAr(p.warranty_end))}</div>

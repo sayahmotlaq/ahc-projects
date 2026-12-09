@@ -67,11 +67,11 @@ async function transition(pm, to, done) {
 }
 
 // ---------- نموذج إنشاء / تعديل
-export async function payForm(pm, project, existing, done) {
+export async function payForm(pm, project, existing, done, preset = {}) {
   const editable = canEditPay(pm);
   const nextNo = existing.length ? Math.max(...existing.map(x => x.no)) + 1 : 1;
   const prevCum = existing.filter(x => x.status !== 'rejected' && x.kind !== 'advance' && x.kind !== 'retention_release').reduce((a, x) => a + Number(x.work_amount || 0), 0);
-  const v = pm || { no: nextNo, kind: existing.length ? 'interim' : (project.contract_value ? 'interim' : 'interim'), retention_pct: 10, vat_pct: 15, cumulative_work: prevCum, work_amount: 0, advance_recovery: 0, penalty: 0, other_deductions: 0 };
+  const v = pm || { no: nextNo, kind: existing.length ? 'interim' : (project.contract_value ? 'interim' : 'interim'), retention_pct: 10, vat_pct: 15, cumulative_work: prevCum, work_amount: 0, advance_recovery: 0, penalty: 0, other_deductions: 0, ...preset };
   const dis = editable ? '' : 'disabled';
   const html = `<form id="f" class="pgrid">
     ${field('رقم المستخلص *', inp('no', v.no, `type="number" min="1" required ${dis}`))}
@@ -99,7 +99,7 @@ export async function payForm(pm, project, existing, done) {
       if (existing.some(x => x.no === row.no && x.id !== pm?.id)) return err('رقم المستخلص مستخدم مسبقاً في هذا المشروع');
       try {
         if (pm) await q(sb.from('payments').update(row).eq('id', pm.id));
-        else { const c = calcPay(row); const ins = await q(sb.from('payments').insert({ ...row, ...{ retention_amount: c.retention, vat_amount: c.vat, net_amount: c.net }, status: 'draft', created_by: session.user.id }).select('id').single()); await q(sb.from('payment_log').insert({ payment_id: ins.id, from_status: null, to_status: 'draft', note: 'إنشاء المستخلص', by_user: session.user.id })); }
+        else { const c = calcPay(row); const ins = await q(sb.from('payments').insert({ ...row, ...{ retention_amount: c.retention, vat_amount: c.vat, net_amount: c.net }, status: 'draft', created_by: session.user.id }).select('id').single()); await q(sb.from('payment_log').insert({ payment_id: ins.id, from_status: null, to_status: 'draft', note: 'إنشاء المستخلص', by_user: session.user.id })); toast('تم الحفظ'); close(); return done(ins.id); }
         toast('تم الحفظ'); close(); done();
       } catch (er) { err(er); } };
     const del = $('[data-del]', w); if (del) del.onclick = async () => { if (!await confirm('حذف هذا المستخلص نهائياً؟', 'حذف', true)) return; try { await q(sb.from('payments').delete().eq('id', pm.id)); close(); done(); } catch (er) { err(er); } };
