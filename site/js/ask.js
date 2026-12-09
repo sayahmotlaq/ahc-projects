@@ -1,9 +1,9 @@
 // ===== «اسأل المنصة»: محادثة تفاعلية تجيب من بيانات المنصة، برسوم وجداول حية وتصدير =====
 // الخادم: دالة الحافة ask (قراءة فقط بصلاحيات المستخدم). الأرقام من قاعدة البيانات، والرسوم يبنيها الخادم من البيانات الأصلية.
 import { sb, session, role, q, today } from './api.js';
-import { $, $$, esc, money, ico } from './ui.js';
+import { $, $$, esc, money, ico, modal, toast } from './ui.js';
 
-export const ASK_ROLES = ['admin', 'viewer', 'engineer'];
+export const ASK_ROLES = ['admin', 'viewer', 'engineer', 'coordinator'];
 export const canAsk = () => ASK_ROLES.includes(role());
 const S = { msgs: [], busy: false }; // المحادثة تبقى أثناء الجلسة عند التنقل بين الصفحات
 const SUGG = ['ملخص وضع المشاريع الآن', 'ما المشاريع المتأخرة عن المخطط ولماذا؟', 'كيف تقدّم الإنجاز خلال آخر شهر؟', 'التزام مديري المشاريع بالتحديث الأسبوعي', 'أين تتركز قيمة المشاريع حسب المنشأة؟', 'كيف أطلب تركيب مكيف؟'];
@@ -48,20 +48,23 @@ function lineSvg(R) {
 
 export async function mountAsk(root, params) {
   if (!canAsk()) { root.innerHTML = '<div class="empty-boq">«اسأل المنصة» غير متاح لدورك حالياً.</div>'; return; }
-  const isAdm = role() === 'admin', isEng = role() === 'engineer';
+  const isAdm = role() === 'admin', isEng = role() === 'engineer', isCo = role() === 'coordinator';
+  const sugg = () => isCo ? SUGG_CO : isEng ? SUGG_ENG : isAdm ? SUGG_DEC.concat(SUGG, SUGG_ACT) : SUGG_DEC.slice(0, 2).concat(SUGG);
+  const chips = () => isCo ? SUGG_CO.slice(0, 4) : isEng ? SUGG_ENG.slice(0, 3) : SUGG_DEC;
   const draw = () => {
     root.innerHTML = `<div class="ask">
-      <div class="ak-head"><div class="ak-logo">${ico('sparkle')}</div><div><h1>اسأل المنصة</h1><p>اسأل، اطلب تقريراً أو خطاباً أو جدول كميات، أو كلّفه بإجراء — وأنت تؤكّد قبل أي تنفيذ.</p></div>
+      <div class="ak-head"><div class="ak-logo">${ico('sparkle')}</div><div><h1>اسأل المنصة</h1><p>اسأل، اطلب خيارات لقرار، أو تقريراً أو خطاباً، أو كلّفه بإجراء — وأنت تؤكّد قبل أي تنفيذ.</p></div>
         <span class="sp"></span><button type="button" class="btn sm" id="akHist">${ico('clock')} المحادثات</button>${S.msgs.length ? `<button type="button" class="btn sm" id="akNew">محادثة جديدة</button>` : ''}</div>
-      <div class="ak-log" id="akLog">${S.msgs.length ? S.msgs.map(msgHtml).join('') : `${briefHtml()}<div class="ak-empty"><p>جرّب:</p><div class="ak-sugg">${(isEng ? SUGG_ENG : isAdm ? SUGG.concat(SUGG_ACT) : SUGG).map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`}
+      <div class="ak-log" id="akLog">${S.msgs.length ? S.msgs.map(msgHtml).join('') : `${isEng || isCo ? '' : briefHtml()}<div class="ak-empty"><p>جرّب:</p><div class="ak-sugg">${sugg().map(s => `<button type="button" data-s="${esc(s)}" class="${SUGG_DEC.includes(s) || s === SUGG_CO[0] ? 'dec' : ''}">${SUGG_DEC.includes(s) || s === SUGG_CO[0] ? ico('flag') + ' ' : ''}${esc(s)}</button>`).join('')}</div></div>`}
       ${S.busy ? `<div class="ak-msg bot"><div class="ak-typing"><i></i><i></i><i></i><span>${esc(S.busyText || 'يجمع البيانات ويحللها…')}</span></div></div>` : ''}</div>
+      ${S.msgs.length && !S.busy ? `<div class="ak-chips">${chips().map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
       <form class="ak-in" id="akForm"><textarea id="akQ" rows="1" placeholder="${matchMedia('(max-width:900px)').matches ? 'اكتب سؤالك أو طلبك…' : 'اسأل أو اطلب… مثل: أنشئ مهمة لكل مشروع بلا تحديث، أو اكتب خطاباً للمقاول'}" ${S.busy ? 'disabled' : ''}></textarea><button class="ak-send" ${S.busy ? 'disabled' : ''} aria-label="إرسال">${ico('send')}</button></form>
       <p class="ak-foot">الأرقام من قاعدة بيانات المنصة بصلاحياتك. لا يُنفَّذ أي إجراء إلا بضغطك «تأكيد».<span id="akUse"></span></p></div>`;
     bind(); const log = $('#akLog', root); if (log && S.msgs.length) log.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   // ===== الموجز التنفيذي الأسبوعي =====
   function briefHtml() {
-    if (isEng) return ''; const B = S.brief; if (B === undefined) return '<div class="ak-brief skel"><div class="ak-typing"><i></i><i></i><i></i><span>يحمّل موجز الأسبوع…</span></div></div>';
+    if (isEng || isCo) return ''; const B = S.brief; if (B === undefined) return '<div class="ak-brief skel"><div class="ak-typing"><i></i><i></i><i></i><span>يحمّل موجز الأسبوع…</span></div></div>';
     if (!B) return '';
     return `<div class="ak-brief"><div class="ak-bh"><span class="ak-logo sm">${ico('calendar')}</span><div><b>الموجز التنفيذي الأسبوعي</b><small>أسبوع ${esc(B.wk)}</small></div><span class="sp"></span>${isAdm ? `<button type="button" class="btn sm" data-bshare>${ico('link')} رابط للمشاركة</button>` : ''}<button type="button" class="btn sm" data-bpdf>${ico('print')} PDF</button></div>
       <div class="ak-ans">${md(B.text)}</div>${(B.views || []).map((v, i) => viewHtml(v, 'b:' + i)).join('')}</div>`;
@@ -81,8 +84,16 @@ export async function mountAsk(root, params) {
     <dl>${(a.fields || []).filter(f => f[1] !== '' && f[1] != null).map(f => `<dt>${esc(f[0])}</dt><dd>${esc(String(f[1]))}</dd>`).join('')}</dl>
     ${a.error ? `<p class="ak-err small">${esc(a.error)}</p>` : ''}
     ${!a.state || a.state === 'failed' ? `<div class="ak-ab"><button type="button" class="btn primary sm" data-ok="${id}">تأكيد وتنفيذ</button><button type="button" class="btn sm" data-no="${id}">إلغاء</button></div>` : a.state === 'done' && a.done_link ? `<a class="btn sm" href="${esc(a.done_link)}">فتح ‹</a>` : ''}</div>`;
+  // ===== خيارات القرار: بطاقات بإيجابيات وسلبيات وتوصية، و«اعتمد هذا الخيار» ينفّذ إجراءاته بعد التأكيد
+  const optsHtml = (O, mi, oi) => `<div class="ak-opts" data-o="${mi}:${oi}">${O.question ? `<div class="ak-oq">${ico('flag')}<div><b>${esc(O.question)}</b>${O.context ? `<small>${esc(O.context)}</small>` : ''}</div></div>` : ''}
+    <div class="ak-og">${O.options.map((o, k) => { const st = O.chosen === undefined ? '' : O.chosen === k ? 'chosen' : 'off';
+      return `<div class="ak-op ${o.recommended ? 'rec' : ''} ${st}"><div class="ak-oh"><span class="ak-on">${k + 1}</span><b>${esc(o.title)}</b>${o.recommended ? '<em>موصى به</em>' : ''}</div>
+        <p>${esc(o.summary)}</p>${o.why && o.recommended ? `<p class="ak-why">${esc(o.why)}</p>` : ''}
+        ${(o.pros || []).length ? `<ul class="pro">${o.pros.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${(o.cons || []).length ? `<ul class="con">${o.cons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${(o.actions || []).length ? `<div class="ak-oa"><small>ينفّذه:</small>${o.actions.map(a => `<span class="${a.state || ''}">${ico(ACTICO[a.type] || 'check')} ${esc(a.label)}: ${esc(String(a.fields?.[0]?.[1] ?? '').slice(0, 60))}${a.state === 'done' ? ' ✓' : a.state === 'failed' ? ' ✗' : ''}${a.state === 'done' && a.done_link ? ` <a href="${esc(a.done_link)}">فتح</a>` : ''}</span>`).join('')}</div>` : ''}
+        ${O.chosen === undefined ? `<button type="button" class="btn ${o.recommended ? 'primary' : ''} sm" data-pick="${mi}:${oi}:${k}">${ico('check')} اعتمد هذا الخيار</button>` : O.chosen === k ? '<span class="badge ok">اعتمدته</span>' : ''}</div>`; }).join('')}</div></div>`;
   const msgHtml = (m, mi) => m.role === 'user' ? `<div class="ak-msg me"><div>${esc(m.content)}</div></div>`
-    : `<div class="ak-msg bot" data-m="${mi}"><div class="ak-ans">${m.error ? `<p class="ak-err">${esc(m.content)}</p>` : md(m.content)}</div>${(m.docs || []).map((d, i) => docHtml(d, mi + ':' + i)).join('')}${(m.views || []).map((v, i) => viewHtml(v, mi + ':' + i)).join('')}
+    : `<div class="ak-msg bot" data-m="${mi}"><div class="ak-ans">${m.error ? `<p class="ak-err">${esc(m.content)}</p>` : md(m.content)}</div>${(m.docs || []).map((d, i) => docHtml(d, mi + ':' + i)).join('')}${(m.views || []).map((v, i) => viewHtml(v, mi + ':' + i)).join('')}${(m.options || []).map((O, i) => optsHtml(O, mi, i)).join('')}
       ${(m.actions || []).length ? `<div class="ak-acts-list">${m.actions.length > 1 && m.actions.some(a => !a.state) ? `<button type="button" class="btn primary sm ak-all" data-okall="${mi}">تأكيد الكل (${m.actions.filter(a => !a.state).length})</button>` : ''}${m.actions.map((a, i) => actHtml(a, mi + ':' + i)).join('')}</div>` : ''}
       ${!m.error ? `<div class="ak-acts"><button type="button" class="btn sm" data-pdf="${mi}">${ico('print')} PDF</button><button type="button" class="btn sm" data-copy="${mi}">نسخ النص</button><a class="btn sm" href="#/insights">مؤشرات المحفظة</a></div>` : ''}</div>`;
   const send = async q => {
@@ -92,12 +103,12 @@ export async function mountAsk(root, params) {
       const { data, error } = await sb.functions.invoke('ask', { body: { messages: S.msgs.filter(m => !m.error).map(m => ({ role: m.role, content: m.role === 'assistant' ? ctxOf(m) : m.content })) } });
       let d = data; if (error) { try { d = await error.context?.json?.(); } catch (e) { } }
       if (!d || d.error) S.msgs.push({ role: 'assistant', error: true, content: d?.message || 'تعذّر الحصول على إجابة الآن.' });
-      else { S.msgs.push({ role: 'assistant', content: d.text || '', views: d.views || [], actions: d.actions || [], docs: d.docs || [] }); if (d.usage) S.usage = d.usage; }
+      else { S.msgs.push({ role: 'assistant', content: d.text || '', views: d.views || [], actions: d.actions || [], docs: d.docs || [], options: d.options || [] }); if (d.usage) S.usage = d.usage; }
     } catch (e) { S.msgs.push({ role: 'assistant', error: true, content: 'تعذّر الاتصال بالمساعد.' }); }
     S.busy = false; draw(); saveChat(); setTimeout(() => $('#akQ', root)?.focus({ preventScroll: true }), 50);
   };
   // ما يُرسل للمساعد عن ردوده السابقة: النص + ملخص ما عُرض ونُفّذ (حتى يكمل السياق دون إعادة البيانات)
-  const ctxOf = m => [m.content, ...(m.docs || []).map(d => `[مستند: ${d.title}]`), ...(m.actions || []).map(a => `[إجراء «${a.label}»: ${a.state === 'done' ? 'نُفّذ' : a.state === 'cancelled' ? 'ألغاه المستخدم' : 'لم يُؤكَّد بعد'} — ${(a.fields || []).slice(0, 2).map(f => f[1]).join(' / ')}]`)].join('\n');
+  const ctxOf = m => [m.content, ...(m.docs || []).map(d => `[مستند: ${d.title}]`), ...(m.options || []).map(O => `[خيارات القرار «${O.question}»: ${O.options.map((o, k) => (k + 1) + ') ' + o.title + (o.recommended ? ' (موصى به)' : '')).join('، ')} — ${O.chosen === undefined ? 'لم يختر بعد' : 'اختار المستخدم: ' + O.options[O.chosen].title}]`), ...(m.actions || []).map(a => `[إجراء «${a.label}»: ${a.state === 'done' ? 'نُفّذ' : a.state === 'cancelled' ? 'ألغاه المستخدم' : 'لم يُؤكَّد بعد'} — ${(a.fields || []).slice(0, 2).map(f => f[1]).join(' / ')}]`)].join('\n');
   // ===== تنفيذ الإجراءات بصلاحيات المستخدم =====
   async function runAction(a) {
     const me = session.user.id, P = a.payload;
@@ -113,7 +124,25 @@ export async function mountAsk(root, params) {
     if (a.type === 'create_brief') { const br = await q(sb.from('briefs').insert({ kind: 'update', title: P.title, intro: P.intro || '', status: 'draft', created_by: me }).select('id').single());
       if (P.items?.length) await q(sb.from('brief_items').insert(P.items.map((it, k) => ({ brief_id: br.id, title: it.title, project_id: it.project_id, sort: k + 1 }))));
       return `#/briefs/${br.id}`; }
+    if (a.type === 'record_decision') { const m = await q(sb.from('chat_messages').insert({ room: 'team', body: 'قرار: ' + P.body, project_id: P.project_id || null }).select('id').single());
+      const r = await q(sb.rpc('chat_mark', { p_id: m.id, p_kind: 'decision', p_payload: {} })); if (r?.error) throw new Error('تعذّر تسجيل القرار'); return a.link; }
+    if (a.type === 'throw_inbox') { const it = await q(sb.from('inbox_items').insert({ body: P.body, owner_id: P.owner_id || me, status: P.owner_id && P.owner_id !== me ? 'presorted' : 'new', suggestion: P.project_id ? { project_id: P.project_id, project_name: P.project_name, summary: P.body.slice(0, 140), by: me } : { summary: P.body.slice(0, 140), by: me } }).select('id').single()); return '#/inbox?i=' + it.id; }
+    if (a.type === 'create_project') { const r = await q(sb.from('projects').insert({ name: P.name, facility_id: P.facility_id, facility: P.facility || '', type: P.type, engineer_id: P.engineer_id || (role() === 'engineer' ? me : null), engineer_name: P.engineer_name || '', notes: P.notes, created_by: me }).select('id').single());
+      await sb.from('project_stage_log').insert({ project_id: r.id, from_stage: null, to_stage: 'request', note: 'إنشاء المشروع من «اسأل المنصة»', by_user: me }); return `#/project/${r.id}/overview`; }
     throw new Error('نوع إجراء غير معروف');
+  }
+  async function pickOption(mi, oi, k) {
+    const O = S.msgs[mi].options[oi], o = O.options[k], canDec = ['admin', 'coordinator'].includes(role());
+    const ok = await modal(`<p class="m0"><b>${esc(o.title)}</b></p><p class="muted small">${esc(o.summary)}</p>
+      ${(o.actions || []).length ? `<div class="ak-pk">${o.actions.map((a, i) => `<label class="chk"><input type="checkbox" data-a="${i}" checked> ${ico(ACTICO[a.type] || 'check')} <b>${esc(a.label)}</b> — ${esc((a.fields || []).filter(f => f[1]).slice(0, 2).map(f => f[1]).join(' · ').slice(0, 140))}</label>`).join('')}</div>` : '<p class="muted small">لا إجراءات مرفقة بهذا الخيار.</p>'}
+      ${canDec && !(o.actions || []).some(a => a.type === 'record_decision') ? `<label class="chk mt8"><input type="checkbox" id="pkDec" checked> سجّل القرار في «سجل القرارات»</label>` : ''}
+      <div class="btnrow end mt10"><button class="btn" data-x>إلغاء</button><button class="btn primary" id="pkGo">${ico('check')} اعتمد ونفّذ</button></div>`,
+      { title: 'اعتماد الخيار', onOpen: (w, close) => { $('#pkGo', w).onclick = () => close({ sel: $$('[data-a]', w).filter(c => c.checked).map(c => +c.dataset.a), dec: !!$('#pkDec', w)?.checked }); } });
+    if (!ok) return;
+    O.chosen = k; draw(); let fail = 0;
+    for (const i of ok.sel) { const a = o.actions[i]; try { a.done_link = await runAction(a); a.state = 'done'; } catch (e) { a.state = 'failed'; a.error = e?.message || ''; fail++; } }
+    if (ok.dec) { try { await runAction({ type: 'record_decision', payload: { body: `${O.question ? O.question + ' — ' : ''}اعتُمد: ${o.title}. ${o.summary}`.slice(0, 1500), project_id: o.actions?.find(a => a.payload?.project_id)?.payload.project_id || null }, link: '#/chat?l=dec' }); } catch (e) { fail++; } }
+    toast(fail ? `اعتُمد الخيار، وتعذّر ${fail} إجراء` : 'اعتُمد الخيار ونُفّذت إجراءاته ✓', fail ? 'bad' : ''); draw(); saveChat();
   }
   async function doAct(mi, ai) { const a = S.msgs[mi].actions[ai]; if (a.state === 'done') return;
     try { a.done_link = await runAction(a); a.state = 'done'; a.error = ''; } catch (e) { a.state = 'failed'; a.error = (e?.message || String(e)).includes('row-level') ? 'ليست لديك صلاحية هذا الإجراء.' : (e?.message || 'تعذّر التنفيذ'); } }
@@ -151,6 +180,7 @@ export async function mountAsk(root, params) {
     $$('[data-dcopy]', root).forEach(b => b.onclick = async () => { const d = D(b.dataset.dcopy); try { await navigator.clipboard.writeText([d.to && 'إلى: ' + d.to, d.subject && 'الموضوع: ' + d.subject, d.body, d.signer].filter(Boolean).join('\n\n')); b.textContent = 'نُسخ ✓'; } catch (e) { } });
     $$('[data-ok]', root).forEach(b => b.onclick = async () => { const [mi, ai] = b.dataset.ok.split(':').map(Number); b.disabled = true; b.textContent = 'يُنفّذ…'; await doAct(mi, ai); draw(); saveChat(); });
     $$('[data-no]', root).forEach(b => b.onclick = () => { const [mi, ai] = b.dataset.no.split(':').map(Number); S.msgs[mi].actions[ai].state = 'cancelled'; draw(); saveChat(); });
+    $$('[data-pick]', root).forEach(b => b.onclick = () => { const [mi, oi, k] = b.dataset.pick.split(':').map(Number); pickOption(mi, oi, k); });
     $$('[data-okall]', root).forEach(b => b.onclick = async () => { const mi = +b.dataset.okall; b.disabled = true; b.textContent = 'يُنفّذ…'; for (let i = 0; i < S.msgs[mi].actions.length; i++) if (!S.msgs[mi].actions[i].state) await doAct(mi, i); draw(); saveChat(); });
     if (S.usage && isAdm) $('#akUse', root).textContent = ` · استهلاك الشهر ${S.usage.month}$ من ${S.usage.budget}$`;
   }
@@ -188,8 +218,10 @@ export async function mountAsk(root, params) {
 }
 
 const DOCK = { letter: 'خطاب', minutes: 'محضر', memo: 'مذكرة', report: 'تقرير' };
-const ACTICO = { create_task: 'check', send_message: 'chat', add_note: 'edit', set_status: 'flag', create_boq: 'coins', create_brief: 'print' };
-const SUGG_ENG = ['ملخص مشاريعي الآن', 'وش المتأخر عندي عن المخطط؟', 'أي مشاريعي ما حدّثتها من فترة؟', 'اكتب خطاباً رسمياً للمقاول عن تأخر الأعمال في مشروعي', 'وش إجراء استلام المشروع ابتدائياً؟'];
+const ACTICO = { create_task: 'check', send_message: 'chat', add_note: 'edit', set_status: 'flag', create_boq: 'coins', create_brief: 'print', record_decision: 'flag', throw_inbox: 'inbox', create_project: 'folder' };
+const SUGG_DEC = ['وش يحتاج قرار مني اليوم؟', 'وش المتأخر ووش خياراتي فيه؟', 'أي المشاريع نعطيها الأولوية هالشهر؟'];
+const SUGG_CO = ['وش اللي ينتظر متابعتي اليوم؟', 'مين ما حدّث مشاريعه هالأسبوع؟ جهّز لهم تذكير', 'وش في السلة متأخر عند المهندسين؟', 'وش ناقص من بيانات المشاريع؟', 'وش منشآت المتابعة اللي ما حدّثت جولتها؟', 'كيف أسجّل محضر اجتماع في المنصة؟'];
+const SUGG_ENG = ['وش ينتظرني اليوم؟', 'ملخص مشاريعي الآن', 'وش المتأخر عندي عن المخطط؟', 'أي مشاريعي ما حدّثتها من فترة؟', 'اكتب خطاباً رسمياً للمقاول عن تأخر الأعمال في مشروعي', 'وش إجراء استلام المشروع ابتدائياً؟'];
 // مشاركة الموجز برابط عام (للقيادة بلا حساب) — يُحفظ إصداراً مجمّداً في التقارير المشاركة ويعمل 30 يوماً
 async function shareBrief(B) {
   if (!B) return; const { modal, toast, err } = await import('./ui.js');

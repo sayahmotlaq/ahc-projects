@@ -2316,3 +2316,25 @@ body.kb .ihint{display:none}
 .ib-m.consult{background:var(--infobg);border-inline-start:3px solid var(--info)}.ib-m.answer{background:#EEF8F1;border-inline-start:3px solid #2E8B57}
 .ib-seg{flex-wrap:wrap}.ib-seg button{display:inline-flex;align-items:center;gap:5px;flex:1 1 auto}.ib-seg button svg{width:15px;height:15px}
 @media(max-width:900px){.ib-qd>div{grid-template-columns:repeat(3,1fr)}.ib-seg button{flex:1 1 30%;font-size:12px;padding:8px 6px}}
+
+/* ===== update162: اسأل المنصة — خيارات القرار ===== */
+.ak-sugg button.dec{border-color:var(--lblue);background:var(--sky2);color:var(--navy);font-weight:700}.ak-sugg button.dec svg{width:14px;height:14px;vertical-align:-2px;color:var(--blue)}
+.ak-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}.ak-chips::-webkit-scrollbar{display:none}
+.ak-chips button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:5px 12px;font:inherit;font-size:12.5px;color:var(--navy);cursor:pointer;white-space:nowrap}.ak-chips button:hover{border-color:var(--lblue);background:var(--sky2)}
+.ak-opts{margin-top:12px}
+.ak-oq{display:flex;gap:10px;align-items:flex-start;background:var(--navy);color:#fff;border-radius:12px 12px 0 0;padding:10px 14px}.ak-oq svg{width:18px;height:18px;flex:none;margin-top:2px;color:var(--lblue)}.ak-oq small{display:block;opacity:.8;font-size:12.5px;margin-top:2px}
+.ak-og{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:10px;background:var(--bg)}
+.ak-opts .ak-og:first-child{border-top:1px solid var(--line);border-radius:12px}
+.ak-op{display:flex;flex-direction:column;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;transition:opacity var(--dur)}
+.ak-op.rec{border:2px solid var(--lblue);box-shadow:0 4px 14px rgba(39,168,223,.12)}
+.ak-op.off{opacity:.5}.ak-op.chosen{border-color:var(--sage);box-shadow:0 0 0 2px var(--sagebg)}
+.ak-oh{display:flex;align-items:center;gap:8px}.ak-oh b{flex:1;font-size:14.5px;color:var(--navy)}
+.ak-on{width:24px;height:24px;border-radius:50%;background:var(--sky2);color:var(--blue);display:grid;place-items:center;font-weight:800;font-size:12.5px;flex:none}
+.ak-op.rec .ak-on{background:var(--lblue);color:#fff}
+.ak-oh em{font-style:normal;font-size:11px;font-weight:700;background:var(--lblue);color:#fff;border-radius:10px;padding:1px 8px}
+.ak-op p{margin:0;font-size:13px;line-height:1.7}.ak-why{color:var(--blue);font-size:12.5px!important}
+.ak-op ul{margin:0;padding:0;list-style:none;font-size:12.5px;display:grid;gap:3px}
+.ak-op ul li{padding-inline-start:18px;position:relative;line-height:1.6}.ak-op ul.pro li::before{content:'✓';position:absolute;inset-inline-start:0;color:var(--sage);font-weight:800}.ak-op ul.con li::before{content:'✗';position:absolute;inset-inline-start:0;color:var(--red);font-weight:800}
+.ak-oa{display:flex;flex-direction:column;gap:3px;background:var(--bg);border-radius:8px;padding:6px 8px;font-size:12px}.ak-oa small{color:var(--muted)}.ak-oa svg{width:13px;height:13px;vertical-align:-2px;color:var(--blue)}.ak-oa .done{color:var(--sage)}.ak-oa .failed{color:var(--red)}
+.ak-op>.btn,.ak-op>.badge{margin-top:auto;align-self:flex-start}
+.ak-pk{display:grid;gap:6px;margin:8px 0}.ak-pk label{background:var(--bg);border-radius:8px;padding:6px 10px;font-size:13px}.ak-pk svg{width:14px;height:14px;vertical-align:-2px;color:var(--blue)}

@@ -23,7 +23,7 @@ const todayISO = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10
 const norm = (s: unknown) => String(s ?? "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/^م\.\s*/, "").trim().toLowerCase();
 
 class Ctx {
-  sb: SupabaseClient; ds: Record<string, { label: string; rows: Row[]; cols: string[] }> = {}; n = 0; views: unknown[] = []; actions: Row[] = []; docs: Row[] = []; actSeq = 0; role = ""; me = ""; mineOnly = false; private U?: Row[];
+  sb: SupabaseClient; ds: Record<string, { label: string; rows: Row[]; cols: string[] }> = {}; n = 0; views: unknown[] = []; actions: Row[] = []; docs: Row[] = []; options: Row[] = []; actSeq = 0; role = ""; me = ""; mineOnly = false; private U?: Row[];
   async people() { if (!this.U) this.U = (await this.sb.from("profiles").select("id,full_name,role")).data ?? []; return this.U; }
   findUser(n: unknown) { const q = norm(n); if (!q) return null; return (this.U ?? []).find(u => norm(u.full_name) === q) ?? (this.U ?? []).find(u => norm(u.full_name).includes(q) || q.includes(norm(u.full_name))) ?? null; }
   findProject(P: Row[], v: unknown) { const q = norm(v); if (!q) return null; return P.find(x => String(x.id) === String(v)) ?? P.find(x => norm(x.ref) === q) ?? P.find(x => norm(x.name) === q) ?? P.find(x => norm(x.name).includes(q)) ?? P.find(x => q.split(/\s+/).filter(w => w.length > 1).every(w => norm(x.name).includes(w))) ?? null; }
@@ -63,6 +63,10 @@ const row = (p: Row) => ({ id: p.id, name: p.name, stage: STAGE[String(p.stage)]
   status: p._late ? (p.status_note || "متأخر") : (p.status_note || "منتظم"), last_update_days: p._lastDays, link: `#/project/${p.id}/overview` });
 
 // ===== الأدوات =====
+const ACT_TYPES = ["create_task", "send_message", "add_note", "set_status", "create_boq", "create_brief", "record_decision", "throw_inbox", "create_project"];
+// من يجهّز أي إجراء (الصلاحيات الفعلية تفرضها قاعدة البيانات عند التنفيذ)
+const ACT_ROLES: Record<string, string[]> = { admin: ACT_TYPES, coordinator: ["create_task", "send_message", "record_decision", "throw_inbox"], engineer: ["create_task", "throw_inbox"] };
+const PTYPES = ["إنشاء جديد", "تجديد وتأهيل", "توسعة", "صيانة وإصلاح", "توريد وتركيب", "أعمال خارجية", "دراسة"];
 const TOOLS = [
   { name: "portfolio_summary", description: "ملخص أرقام المحفظة (عدد المشاريع، القيم، متوسط الإنجاز الفعلي والمخطط، المتأخر، بلا تحديث، الصرف، التوزيع حسب المرحلة والمنشأة والمهندس). استخدمها لأي سؤال عام عن الوضع.",
     input_schema: { type: "object", properties: { engineer: { type: "string", description: "اسم مدير المشروع (جزء من الاسم يكفي)" }, facility: { type: "string" }, category: { type: "string", enum: ["حكومي", "شراء مباشر", "شراكة مجتمعية"] }, scope: { type: "string", enum: ["active", "exec", "all"], description: "active (الافتراضي) القائمة غير المقفلة، exec تحت التنفيذ، all الكل" } } } },
@@ -77,8 +81,15 @@ const TOOLS = [
     input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
   { name: "search_ls_items", description: "البحث في بنود المقطوعية المعتمدة (المرجع الفني لجداول الكميات) وقوالبها. بلا query تُعاد القوالب الجاهزة. استخدمها قبل اقتراح جدول كميات.",
     input_schema: { type: "object", properties: { query: { type: "string" } } } },
-  { name: "propose_action", description: "جهّز إجراءً لينفّذه المستخدم بزر «تأكيد» (لا يُنفَّذ شيء دون تأكيده). الأنواع: create_task مهمة (project, title, details, assignee اسم المكلّف — الافتراضي مدير المشروع، due_date YYYY-MM-DD، priority low|normal|high|urgent)؛ send_message رسالة داخلية (recipients أسماء، أو engineers_of_projects أسماء مشاريع لإرسالها لمديريها، message، link اختياري)؛ add_note ملاحظة/تحديث على مشروع (project, note_kind note|visit|issue|letter|milestone, body)؛ set_status حالة المشروع (project, status_note: منتظم|متأخر|متعثر)؛ create_boq مسودة جدول كميات مقطوعية (project, boq_name, ls_codes من search_ls_items)؛ create_brief عرض تنفيذي PowerPoint (title, intro, projects أسماء المشاريع). يمكن استدعاؤها عدة مرات لعدة إجراءات.",
-    input_schema: { type: "object", properties: { type: { type: "string", enum: ["create_task", "send_message", "add_note", "set_status", "create_boq", "create_brief"] }, project: { type: "string" }, title: { type: "string" }, details: { type: "string" }, assignee: { type: "string" }, due_date: { type: "string" }, priority: { type: "string", enum: ["low", "normal", "high", "urgent"] }, recipients: { type: "array", items: { type: "string" } }, engineers_of_projects: { type: "array", items: { type: "string" } }, message: { type: "string" }, link: { type: "string" }, note_kind: { type: "string", enum: ["note", "visit", "issue", "letter", "milestone"] }, body: { type: "string" }, status_note: { type: "string", enum: ["منتظم", "متأخر", "متعثر"] }, boq_name: { type: "string" }, ls_codes: { type: "array", items: { type: "string" } }, intro: { type: "string" }, projects: { type: "array", items: { type: "string" } } }, required: ["type"] } },
+  { name: "my_queue", description: "ما ينتظر المستخدم نفسه الآن: عناصر السلة عنده وطلبات الرأي، مهامه المفتوحة والمتأخرة، المهام التي كلّف بها غيره وتأخرت؛ ولمدير النظام والمنسق: السلة المتأخرة عند المهندسين، المشاريع بلا تحديث والمتأخرة، وأعطال المتابعة وما يحتاج قرار الإدارة. استخدمها لأسئلة «وش ينتظرني/يحتاج قرار مني/وش أتابع اليوم».",
+    input_schema: { type: "object", properties: {} } },
+  { name: "present_options", description: "اعرض للمستخدم خيارات قرار (2–3) في بطاقات: لكل خيار عنوان، وخلاصة، وإيجابيات وسلبيات واقعية من البيانات، وخيار واحد موصى به، والإجراءات التي تنفّذه (بنفس حقول propose_action). يختار المستخدم خياراً فيُنفَّذ بعد تأكيده. استخدمها لأي سؤال يحتاج قراراً أو مفاضلة أو «وش أسوي في…».",
+    input_schema: { type: "object", properties: { question: { type: "string", description: "القرار المطلوب في سطر" }, context: { type: "string", description: "الوضع الحالي في سطر أو سطرين بالأرقام" },
+      options: { type: "array", minItems: 2, maxItems: 3, items: { type: "object", properties: { title: { type: "string" }, summary: { type: "string" }, pros: { type: "array", items: { type: "string" } }, cons: { type: "array", items: { type: "string" } }, recommended: { type: "boolean" }, why: { type: "string", description: "لماذا يوصى به (للموصى به فقط)" },
+        actions: { type: "array", items: { type: "object", description: "إجراء بنفس حقول propose_action", properties: { type: { type: "string", enum: ACT_TYPES }, project: { type: "string" }, title: { type: "string" }, details: { type: "string" }, assignee: { type: "string" }, due_date: { type: "string" }, priority: { type: "string", enum: ["low", "normal", "high", "urgent"] }, recipients: { type: "array", items: { type: "string" } }, engineers_of_projects: { type: "array", items: { type: "string" } }, message: { type: "string" }, note_kind: { type: "string", enum: ["note", "visit", "issue", "letter", "milestone"] }, body: { type: "string" }, status_note: { type: "string", enum: ["منتظم", "متأخر", "متعثر"] }, facility: { type: "string" }, project_type: { type: "string" } }, required: ["type"] } } },
+        required: ["title", "summary", "pros", "cons", "recommended"] } } }, required: ["question", "options"] } },
+  { name: "propose_action", description: "جهّز إجراءً لينفّذه المستخدم بزر «تأكيد» (لا يُنفَّذ شيء دون تأكيده). الأنواع: record_decision تسجيل قرار في سجل القرارات (body نص القرار، project اختياري)؛ throw_inbox وضع موضوع في السلة لشخص يتابعه (body، assignee)؛ create_project مشروع جديد (title الاسم، facility، project_type، assignee المهندس، details النطاق)؛ create_task مهمة (project, title, details, assignee اسم المكلّف — الافتراضي مدير المشروع، due_date YYYY-MM-DD، priority low|normal|high|urgent)؛ send_message رسالة داخلية (recipients أسماء، أو engineers_of_projects أسماء مشاريع لإرسالها لمديريها، message، link اختياري)؛ add_note ملاحظة/تحديث على مشروع (project, note_kind note|visit|issue|letter|milestone, body)؛ set_status حالة المشروع (project, status_note: منتظم|متأخر|متعثر)؛ create_boq مسودة جدول كميات مقطوعية (project, boq_name, ls_codes من search_ls_items)؛ create_brief عرض تنفيذي PowerPoint (title, intro, projects أسماء المشاريع). يمكن استدعاؤها عدة مرات لعدة إجراءات.",
+    input_schema: { type: "object", properties: { type: { type: "string", enum: ACT_TYPES }, project: { type: "string" }, title: { type: "string" }, details: { type: "string" }, assignee: { type: "string" }, due_date: { type: "string" }, priority: { type: "string", enum: ["low", "normal", "high", "urgent"] }, recipients: { type: "array", items: { type: "string" } }, engineers_of_projects: { type: "array", items: { type: "string" } }, message: { type: "string" }, link: { type: "string" }, note_kind: { type: "string", enum: ["note", "visit", "issue", "letter", "milestone"] }, body: { type: "string" }, status_note: { type: "string", enum: ["منتظم", "متأخر", "متعثر"] }, boq_name: { type: "string" }, ls_codes: { type: "array", items: { type: "string" } }, intro: { type: "string" }, projects: { type: "array", items: { type: "string" } }, facility: { type: "string" }, project_type: { type: "string" } }, required: ["type"] } },
   { name: "draft_document", description: "اكتب مستنداً رسمياً جاهزاً للتصدير PDF بهوية التجمع: letter خطاب، minutes محضر اجتماع، memo مذكرة، report تقرير. body بصيغة نص منظم (عناوين ## ونقاط -). اكتب بلغة رسمية دقيقة، واستند للأرقام من الأدوات فقط.",
     input_schema: { type: "object", properties: { kind: { type: "string", enum: ["letter", "minutes", "memo", "report"] }, title: { type: "string" }, to: { type: "string", description: "الموجَّه إليه (للخطاب والمذكرة)" }, subject: { type: "string" }, body: { type: "string" }, signer: { type: "string", description: "اسم الموقّع وصفته" } }, required: ["kind", "title", "body"] } },
   { name: "show", description: "اعرض للمستخدم رسماً أو جدولاً من مجموعة بيانات أعادتها أداة سابقة (source = معرّف مثل d1). kinds: kpis بطاقات أرقام، bar أعمدة أفقية، dumbbell الفعلي مقابل المخطط لكل مشروع، line منحنى عبر الزمن، table جدول. استخدمه حين يوضح الرسم الإجابة؛ لا تكرر الأرقام كلها في النص.",
@@ -164,8 +175,31 @@ async function runTool(c: Ctx, name: string, a: Row): Promise<unknown> {
     const { data } = await c.sb.from("ls_items").select("code,grp,title,unit,descr").eq("active", true).or(like("title") + "," + like("grp") + "," + like("descr")).order("sort").limit(40);
     return { items: (data ?? []).map((x: Row) => ({ code: x.code, group: x.grp, title: x.title, unit: x.unit, scope: String(x.descr ?? "").slice(0, 160) })) };
   }
-  if (name === "propose_action") {
-    const t = String(a.type); if (c.role !== "admin") return { error: "تنفيذ الإجراءات متاح لمدير النظام فقط. اقترح على المستخدم توجيه الطلب لمدير النظام، أو جهّز له خطاباً بـ draft_document." };
+  if (name === "propose_action") { const r = await buildAction(c, a); if (r.error) return { error: r.error }; c.actions.push(r.act!); return { proposed: true, id: r.act!.id, note: "جُهّز الإجراء وينتظر ضغط المستخدم «تأكيد». لا تقل إنه نُفّذ." }; }
+  if (name === "present_options") {
+    const opts: Row[] = []; let dropped = 0;
+    for (const o of ((a.options ?? []) as Row[]).slice(0, 3)) { const acts: Row[] = [];
+      for (const x of ((o.actions ?? []) as Row[]).slice(0, 6)) { const r = await buildAction(c, x); if (r.act) acts.push(r.act); else dropped++; }
+      opts.push({ title: String(o.title ?? ""), summary: String(o.summary ?? ""), pros: ((o.pros ?? []) as string[]).slice(0, 5), cons: ((o.cons ?? []) as string[]).slice(0, 5), recommended: !!o.recommended, why: String(o.why ?? ""), actions: acts }); }
+    if (opts.length < 2) return { error: "اعرض خيارين على الأقل" };
+    if (!opts.some(o => o.recommended)) opts[0].recommended = true; else { let seen = false; opts.forEach(o => { if (o.recommended) { if (seen) o.recommended = false; seen = true; } }); }
+    c.options.push({ id: "o" + (++c.actSeq), question: String(a.question ?? ""), context: String(a.context ?? ""), options: opts });
+    return { shown: true, note: "الخيارات معروضة للمستخدم في بطاقات بأزرار «اعتمد هذا الخيار». اكتب في ردك سطراً واحداً فقط بالتوصية؛ لا تكرر الخيارات." + (dropped ? ` (${dropped} إجراء لم يُرفق لأنه خارج صلاحية المستخدم أو ناقص)` : "") };
+  }
+  if (name === "my_queue") return await myQueue(c);
+  if (name === "draft_document") { c.docs.push({ kind: a.kind, title: a.title, to: a.to ?? "", subject: a.subject ?? "", body: a.body, signer: a.signer ?? "" }); return { drafted: true, note: "المستند معروض للمستخدم مع زر PDF. لا تكرر نصه كاملاً في ردك؛ اكتفِ بسطر." }; }
+  if (name === "show") {
+    const d = c.ds[String(a.source)]; if (!d) return { error: "معرّف بيانات غير معروف" };
+    const lim = Math.min(Number(a.limit) || 30, 60), rows = d.rows.slice(0, lim);
+    c.views.push({ kind: a.kind, title: a.title || d.label, metric: a.metric ?? null, cols: d.cols, rows, total: d.rows.length });
+    return { shown: true, rows: rows.length };
+  }
+  return { error: "أداة غير معروفة" };
+}
+
+async function buildAction(c: Ctx, a: Row): Promise<{ act?: Row; error?: string }> {
+  const t = String(a.type);
+  if (!(ACT_ROLES[c.role] ?? []).includes(t)) return { error: c.role === "admin" ? "نوع إجراء غير معروف" : "هذا الإجراء ليس من صلاحية دورك. اقترح على المستخدم توجيهه لمدير النظام بإجراء throw_inbox أو رسالة." };
     const P = await c.projects(); await c.people(); const pr = a.project ? c.findProject(P, a.project) : null;
     if (a.project && !pr) return { error: "لم أجد المشروع: " + a.project };
     const id = "a" + (++c.actSeq); let act: Row | null = null;
@@ -192,17 +226,45 @@ async function runTool(c: Ctx, name: string, a: Row): Promise<unknown> {
     if (t === "create_brief") { const items = (a.projects as string[] ?? []).map(n => c.findProject(P, n)).filter(Boolean) as Row[];
       if (!a.title) return { error: "عنوان العرض مطلوب" };
       act = { id, type: t, label: "إنشاء عرض تنفيذي (PowerPoint)", fields: [["العنوان", a.title], ["التمهيد", a.intro ?? ""], ["المشاريع", items.map(p => p.name).join("، ") || "—"]], payload: { title: a.title, intro: a.intro ?? "", items: items.map(p => ({ title: p.name, project_id: p.id })) }, link: "#/briefs" }; }
+    if (t === "record_decision") { if (!a.body) return { error: "نص القرار مطلوب" };
+      act = { id, type: t, label: "تسجيل قرار", fields: [["القرار", a.body], ["المشروع", pr?.name ?? "—"]], payload: { body: a.body, project_id: pr?.id ?? null }, link: pr ? `#/project/${pr.id}/chat` : "#/chat?l=dec" }; }
+    if (t === "throw_inbox") { if (!a.body) return { error: "نص الموضوع مطلوب" }; const asg = a.assignee ? c.findUser(a.assignee) : null; if (a.assignee && !asg) return { error: "لم أجد الشخص: " + a.assignee };
+      act = { id, type: t, label: "وضع موضوع في السلة", fields: [["الموضوع", a.body], ["لمتابعة", asg?.full_name ?? "أنا"], ["المشروع", pr?.name ?? "—"]], payload: { body: a.body, owner_id: asg?.id ?? null, project_id: pr?.id ?? null, project_name: pr?.name ?? null }, link: "#/inbox" }; }
+    if (t === "create_project") { const name = String(a.title ?? "").trim(); if (!name) return { error: "اسم المشروع مطلوب (title)" };
+      const { data: F } = await c.sb.from("facilities").select("id,name").eq("active", true); const fq = norm(a.facility);
+      const fac = fq ? (F ?? []).find((x: Row) => norm(x.name) === fq) ?? (F ?? []).find((x: Row) => norm(x.name).includes(fq) || fq.includes(norm(x.name))) : null;
+      const eng = a.assignee ? c.findUser(a.assignee) : null; if (a.assignee && !eng) return { error: "لم أجد المهندس: " + a.assignee };
+      const typ = PTYPES.includes(String(a.project_type)) ? String(a.project_type) : "تجديد وتأهيل";
+      act = { id, type: t, label: "إنشاء مشروع جديد", fields: [["المشروع", name], ["المنشأة", fac?.name ?? a.facility ?? "—"], ["النوع", typ], ["المهندس", eng?.full_name ?? "يُحدَّد لاحقاً"], ["النطاق", a.details ?? ""]],
+        payload: { name, facility_id: fac?.id ?? null, facility: fac?.name ?? String(a.facility ?? ""), type: typ, engineer_id: eng?.id ?? null, engineer_name: eng?.full_name ?? "", notes: a.details ?? null }, link: "#/projects" }; }
     if (!act) return { error: "نوع إجراء غير معروف" };
-    c.actions.push(act); return { proposed: true, id, note: "جُهّز الإجراء وينتظر ضغط المستخدم «تأكيد». لا تقل إنه نُفّذ." };
+    return { act };
   }
-  if (name === "draft_document") { c.docs.push({ kind: a.kind, title: a.title, to: a.to ?? "", subject: a.subject ?? "", body: a.body, signer: a.signer ?? "" }); return { drafted: true, note: "المستند معروض للمستخدم مع زر PDF. لا تكرر نصه كاملاً في ردك؛ اكتفِ بسطر." }; }
-  if (name === "show") {
-    const d = c.ds[String(a.source)]; if (!d) return { error: "معرّف بيانات غير معروف" };
-    const lim = Math.min(Number(a.limit) || 30, 60), rows = d.rows.slice(0, lim);
-    c.views.push({ kind: a.kind, title: a.title || d.label, metric: a.metric ?? null, cols: d.cols, rows, total: d.rows.length });
-    return { shown: true, rows: rows.length };
+
+// ===== «ما ينتظرني»: قائمة عمل المستخدم الآن (بصلاحياته) =====
+async function myQueue(c: Ctx) {
+  const me = c.me, today = todayISO(), mgr = ["admin", "coordinator"].includes(c.role); await c.people();
+  const nm = (id: unknown) => String((c as unknown as { U?: Row[] }).U?.find?.((u: Row) => u.id === id)?.full_name ?? "");
+  const [ib, tk, tko] = await Promise.all([
+    c.sb.from("inbox_items").select("id,body,suggestion,status,consult,needs_info,created_at,owner_id,created_by").in("status", ["new", "suggested", "presorted"]).order("created_at").limit(400),
+    c.sb.from("tasks").select("id,title,due_date,priority,project_id,status,created_by").eq("assignee_id", me).in("status", ["open", "in_progress"]).order("due_date", { nullsFirst: false }).limit(40),
+    c.sb.from("tasks").select("id,title,due_date,assignee_id,assignee_name,status").eq("created_by", me).neq("assignee_id", me).in("status", ["open", "in_progress"]).lt("due_date", today).limit(30)]);
+  const I = (ib.data ?? []) as Row[], sum = (i: Row) => String((i.suggestion as Row)?.summary ?? i.body ?? "").slice(0, 120);
+  const out: Row = {
+    inbox_mine: I.filter(i => i.owner_id === me && !(i.consult && (i.consult as Row).to !== me)).slice(0, 10).map(i => ({ item: sum(i), age_days: days(i.created_at), consult_from: i.consult ? nm((i.consult as Row).by) : null, question: i.consult ? (i.consult as Row).t : null, link: "#/inbox?i=" + i.id })),
+    tasks_mine: ((tk.data ?? []) as Row[]).map(t => ({ task: t.title, due: t.due_date, overdue: !!t.due_date && String(t.due_date) < today, priority: t.priority, link: "#/work" })),
+    tasks_i_assigned_overdue: ((tko.data ?? []) as Row[]).map(t => ({ task: t.title, to: t.assignee_name || nm(t.assignee_id), due: t.due_date })) };
+  if (mgr) {
+    const old = I.filter(i => i.owner_id !== me && (days(i.created_at) ?? 0) >= 2);
+    const by: Record<string, number> = {}; old.forEach(i => { const k = nm(i.owner_id) || "بلا مسؤول"; by[k] = (by[k] ?? 0) + 1; });
+    out.inbox_waiting_on_others = { total_open: I.length, older_than_2_days: old.length, by_person: by, link: "#/inbox?t=all" };
+    const P = await c.projects();
+    out.projects = { stale: P.filter(p => p._stale).length, late: P.filter(p => p._late).length, behind: P.filter(p => p._behind).length, stale_top: P.filter(p => p._stale).sort((x, y) => num(y._lastDays) - num(x._lastDays)).slice(0, 6).map(p => ({ name: p.name, engineer: p._eng, days: p._lastDays, link: `#/project/${p.id}/overview` })), link: "#/quality" };
+    const [fo, fl] = await Promise.all([c.sb.from("fm_obs").select("id,title,severity,status,due_date,exec_flag,exec_ask,facility_id").neq("status", "closed").limit(300), c.sb.from("v_fm_latest").select("facility_id,system_code,status").eq("status", "down")]);
+    const O = (fo.data ?? []) as Row[];
+    out.facilities = { systems_down: (fl.data ?? []).length, need_management_decision: O.filter(o => o.exec_flag).map(o => ({ obs: o.title, ask: o.exec_ask, link: "#/fm/obs" })), overdue_observations: O.filter(o => o.due_date && String(o.due_date) < today).length, without_due_date: O.filter(o => !o.due_date).length, link: "#/fm" };
   }
-  return { error: "أداة غير معروفة" };
+  return out;
 }
 
 const SYSTEM = (who: Row) => `أنت «اسأل المنصة»، مساعد منصة إدارة الخدمات الفنية في تجمع الأحساء الصحي (قسم المشاريع وأقسام الإدارة). تجيب ${who.name} (${who.role_ar}).
@@ -213,7 +275,9 @@ const SYSTEM = (who: Row) => `أنت «اسأل المنصة»، مساعد من
 - استخدم أداة show لعرض رسم أو جدول متى أوضح الإجابة (مثلاً dumbbell للفعلي مقابل المخطط، bar للتوزيع، line للتقدم الزمني، kpis للملخص)، ولا تكرر في النص كل الأرقام المعروضة.
 - اربط أسماء المشاريع والصفحات بروابطها بصيغة [الاسم](#/project/ID/overview) كما تعيدها الأدوات. صفحات مفيدة: [مؤشرات المحفظة](#/insights)، [جودة البيانات](#/quality)، [التحديث الأسبوعي](#/myupdate)، [التقرير التنفيذي](#/report).
 - التعريفات: «متأخر عن المخطط» فجوة 10 نقاط فأكثر بين المخطط والفعلي في مشاريع التنفيذ؛ «متأخر/متعثر» تجاوز موعد الانتهاء أو موسوم بذلك؛ «بلا تحديث» لا نشاط منذ 14 يوماً. المبالغ بالريال قبل الضريبة.
-- تستطيع أن تُجهّز إجراءات بأداة propose_action (مهمة، رسالة داخلية، تحديث على مشروع، حالة مشروع، مسودة جدول كميات مقطوعية، عرض تنفيذي PowerPoint) — لا يُنفَّذ أي منها إلا بضغط المستخدم «تأكيد»، فلا تقل أبداً إنه نُفّذ. حين يطلب المستخدم تنفيذ شيء أو تكون التوصية واضحة، جهّز الإجراء مباشرة بدل أن تشرح كيف يُعمل. لمدير النظام فقط؛ لغيره اقترح توجيه الطلب لمدير النظام.
+- تستطيع أن تُجهّز إجراءات بأداة propose_action (مهمة، رسالة داخلية، تحديث على مشروع، حالة مشروع، مسودة جدول كميات مقطوعية، عرض تنفيذي PowerPoint، تسجيل قرار، موضوع في السلة لشخص، مشروع جديد) — لا يُنفَّذ أي منها إلا بضغط المستخدم «تأكيد»، فلا تقل أبداً إنه نُفّذ. حين يطلب المستخدم تنفيذ شيء أو تكون التوصية واضحة، جهّز الإجراء مباشرة بدل أن تشرح كيف يُعمل. الأداة ترفض ما ليس من صلاحية دور المستخدم؛ حينها اقترح البديل المتاح.
+- **القرارات**: إذا كان السؤال يحتاج قراراً أو مفاضلة (وش أسوي، نعتمد أو لا، كيف نتصرف مع تأخر/مشكلة، أي الخيارين) فاجمع البيانات أولاً ثم استخدم present_options: خياران أو ثلاثة واقعية ومختلفة فعلاً، لكل خيار إيجابيات وسلبيات محددة بالأرقام والأسماء، وخيار واحد موصى به مع سببه، وأرفق بكل خيار الإجراءات التي تنفّذه (مهمة لمن، رسالة لمن، تسجيل القرار…). بعدها اكتب سطراً واحداً فقط.
+- لأسئلة «وش ينتظرني/يحتاج قرار مني/وش أتابع اليوم» استخدم my_queue ثم رتّب الإجابة: ما يحتاج قراره أولاً، ثم ما يحتاج متابعة، مع الروابط؛ واعرض خيارات قرار لأهم بند إن لزم.
 - تكتب المستندات الرسمية (خطاب، محضر، مذكرة، تقرير) بأداة draft_document بلغة رسمية مهنية وبأرقام من الأدوات، والمستخدم يصدّرها PDF بهوية التجمع.
 - لجدول الكميات: ابحث ببنود المقطوعية (search_ls_items) واختر ما يناسب طبيعة المشروع بدقة (لا تُدخل بنوداً لا تخصه)، ثم propose_action بنوع create_boq. المنصة تبني الجدول من نصوص المرجع المعتمدة.
 - للتقرير التنفيذي المطلوب للقيادة: اجمع البيانات، واعرض الرسوم بـ show، واكتب الخلاصة؛ زر PDF في الإجابة يصدّر كل ذلك.
@@ -388,7 +452,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const mode = String(body.mode ?? "chat"), role = String(prof?.role ?? "");
   const TOOLMODE = ["update", "scan", "facmatch", "sort"].includes(mode);
-  const okRole = TOOLMODE ? ((cfg.tool_roles ?? ["admin", "engineer"]).includes(role) || (mode === "sort" && ["clerk", "coordinator"].includes(role))) : (cfg.roles ?? ["admin", "viewer"]).includes(role);
+  const okRole = TOOLMODE ? ((cfg.tool_roles ?? ["admin", "engineer"]).includes(role) || (mode === "sort" && ["clerk", "coordinator"].includes(role))) : [...(cfg.roles ?? ["admin", "viewer"]), "coordinator"].includes(role);
   if (!prof || !okRole) return J({ error: "forbidden", message: TOOLMODE ? "هذه الخدمة لمهندسي المشاريع ومدراء النظام." : "المساعد غير متاح لدورك حالياً." }, 403);
   if (cfg.enabled === false) return J({ error: "disabled", message: "المساعد موقوف مؤقتاً من الإعدادات." });
   if (!AKEY) return J({ error: "not_configured", message: "المساعد جاهز وينتظر تفعيل مفتاح الخدمة." });
@@ -397,7 +461,7 @@ Deno.serve(async (req) => {
   const spent = (used ?? []).reduce((s: number, r: Row) => s + num(r.cost), 0), budget = Number(cfg.budget_usd ?? 30);
   if (spent >= budget) return J({ error: "budget", message: `بلغ استهلاك المساعد سقف هذا الشهر (${budget}$). يرفعه مدير النظام من الإعدادات.` });
   // سقف شخصي لغير القيادة ومدراء النظام (مثل المهندسين)
-  if (!["admin", "viewer"].includes(role)) { const mine = (used ?? []).filter((r: Row) => r.user_id === u.user.id).reduce((s: number, r: Row) => s + num(r.cost), 0), cap = Number(cfg.user_cap_usd ?? 3);
+  if (!["admin", "viewer"].includes(role)) { const mine = (used ?? []).filter((r: Row) => r.user_id === u.user.id).reduce((s: number, r: Row) => s + num(r.cost), 0), cap = Number(cfg.user_cap_usd ?? 3) * (role === "coordinator" ? 3 : 1);
     if (mine >= cap) return J({ error: "budget", message: `بلغت حدّك الشهري من المساعد (${cap}$). يرفعه مدير النظام عند الحاجة.` }); }
 
   if (mode === "brief" && !["admin", "viewer"].includes(role)) return J({ error: "forbidden", message: "الموجز للقيادة ومدراء النظام." }, 403);
@@ -409,8 +473,8 @@ Deno.serve(async (req) => {
   if (!hist.length || hist[hist.length - 1].role !== "user") return J({ error: "empty" }, 400);
   const model = String(cfg.model ?? "claude-sonnet-5-5");
   const c = new Ctx(user); c.role = role; c.me = String(u.user.id);
-  const roleAr: Record<string, string> = { admin: "مدير النظام", viewer: "القيادة التنفيذية", engineer: "مدير مشروع" };
-  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[role] || role }) + (role === "engineer" ? "\n- المستخدم مدير مشروع: يطّلع على كل المشاريع؛ حين يقول «مشاريعي» فالمقصود ما يديره (engineer = اسمه). لا تجهّز إجراءات (propose_action)؛ المستندات متاحة." : ""), cache_control: { type: "ephemeral" } }];
+  const roleAr: Record<string, string> = { admin: "مدير النظام", viewer: "القيادة التنفيذية", engineer: "مدير مشروع", coordinator: "منسق المنصة" };
+  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[role] || role }) + (role === "engineer" ? "\n- المستخدم مدير مشروع: يطّلع على كل المشاريع؛ حين يقول «مشاريعي» فالمقصود ما يديره (engineer = اسمه). يجهّز من الإجراءات: مهمة (لنفسه أو على مشاريعه) وموضوعاً في السلة فقط؛ المستندات متاحة." : role === "coordinator" ? "\n- المستخدم منسق المنصة: يتابع انتظام إدخال البيانات والتحديث الأسبوعي والسلة وجولات المتابعة، ويذكّر المهندسين ومدراء المرافق، وينسق بينهم. يجهّز: مهمة، رسالة داخلية، تسجيل قرار، موضوعاً في السلة. لا ينشئ مشاريع ولا يغيّر حالتها ولا جداول الكميات — يرفعها لمدير النظام بموضوع في السلة. حين يسأل «كيف أسوي…» اشرح خطوات المنصة باختصار مع الروابط (#/inbox السلة، #/quality جودة البيانات، #/work المهام، #/fm المتابعة، #/chat المحادثة، #/coord مركز التنسيق)." : ""), cache_control: { type: "ephemeral" } }];
   const tools = TOOLS.map((t, i) => i === TOOLS.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t);
   const messages: Row[] = hist.map((m: Row) => ({ ...m }));
   const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let text = "", ok = true;
@@ -434,5 +498,5 @@ Deno.serve(async (req) => {
   const pr = PRICE[model] ?? PRICE["claude-sonnet-5-5"];
   const cost = (tot.in * pr[0] + tot.out * pr[1] + tot.cw * pr[2] + tot.cr * pr[3]) / 1e6;
   await admin.from("ai_usage").insert({ user_id: u.user.id, model, in_tok: tot.in, out_tok: tot.out, cache_read: tot.cr, cache_write: tot.cw, cost, q: String(hist[hist.length - 1].content).slice(0, 500), ok });
-  return J({ text, views: c.views, actions: c.actions, docs: c.docs, usage: { cost: Math.round(cost * 10000) / 10000, month: Math.round((spent + cost) * 100) / 100, budget } });
+  return J({ text, views: c.views, actions: c.actions, docs: c.docs, options: c.options, usage: { cost: Math.round(cost * 10000) / 10000, month: Math.round((spent + cost) * 100) / 100, budget } });
 });
