@@ -1,7 +1,7 @@
 // ===== «المحادثة»: شات واحد للقسم + خاص، وسم المشروع (#)، المنشن (@)، عدسات (الكل، يخصني، قرارات، بلا رد)،
 // تحويل الرسالة لعمل (مهمة، سلة، تحدٍّ، قرار)، وسجل قرارات لكل مشروع. لحظي عبر Supabase Realtime =====
 import { sb, q, session, role, isAdmin, today } from './api.js';
-import { $, $$, esc, ico, toast, err, modal, field, inp, sel, formData, confirm, dateAr } from './ui.js';
+import { $, $$, esc, ico, toast, err, modal, field, inp, sel, formData, confirm, dateAr, afterModal } from './ui.js';
 
 export const CHAT_ROLES = ['admin', 'engineer', 'clerk', 'finance'];
 export const canChat = () => CHAT_ROLES.includes(role());
@@ -19,13 +19,15 @@ export function startChatBadge() { if (!canChat() || BADGE) return; chatUnread()
 export async function chatUnread() {
   if (!canChat()) return 0;
   try {
-    const [{ data: R }, { data: M }] = await Promise.all([sb.from('chat_reads').select('room,last_id'), sb.from('chat_messages').select('id,room,author').neq('author', ME()).eq('deleted', false).order('id', { ascending: false }).limit(300)]);
+    const [{ data: R }, { data: M }] = await Promise.all([sb.from('chat_reads').select('room,last_id'), sb.from('chat_messages').select('id,room,author,project_id').neq('author', ME()).eq('deleted', false).order('id', { ascending: false }).limit(300)]);
     const last = Object.fromEntries((R || []).map(r => [r.room, r.last_id])); let n = 0;
-    (M || []).forEach(m => { if (m.id > (last[m.room] || 0)) n++; });
+    (M || []).forEach(m => { if (m.id > Math.max(last[m.room] || 0, m.room === 'team' && m.project_id ? last['team#' + m.project_id] || 0 : 0)) n++; });
     const { setCounts } = await import('./app.js'); setCounts({ chat: n > 99 ? '99+' : n }); return n;
   } catch (e) { return 0; }
 }
 const markRead = async (room, id) => { if (!id) return; try { await sb.from('chat_reads').upsert({ user_id: ME(), room, last_id: id }); } catch (e) { } chatUnread(); };
+// قراءة مشروع داخل محادثة القسم تُحفظ بمفتاح team#<المشروع>
+const markReadMany = async rows => { if (!rows.length) return; try { await sb.from('chat_reads').upsert(rows.map(([room, id]) => ({ user_id: ME(), room, last_id: id }))); } catch (e) { } chatUnread(); };
 
 // تواريخ من الكلام: بكرة/غداً، بعد بكرة، أيام الأسبوع، الأسبوع الجاي
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -44,9 +46,13 @@ export async function mountChat(root, params) {
   if (!canChat()) { root.innerHTML = '<div class="empty-boq">المحادثة لفريق الإدارة.</div>'; return; }
   const [{ data: pr }, { data: pj }] = await Promise.all([sb.from('profiles').select('id,full_name,role').in('role', CHAT_ROLES).order('full_name'), sb.from('projects').select('id,name,engineer_id,stage').eq('archived', false).order('name')]);
   const PEOPLE = (pr || []).filter(p => p.full_name), N = Object.fromEntries(PEOPLE.map(p => [p.id, p.full_name])), PJ = pj || [], PN = Object.fromEntries(PJ.map(p => [p.id, p.name]));
-  let room = params.get('r') || 'team', lens = params.get('l') || 'all', prj = '', msgs = [], dms = [], reads = {}, urls = {};
-  const S = { text: '', mentions: new Map(), project: params.get('p') || '', files: [], reply: null, pop: null };
-  if (S.project) S.text = '';
+  const MINE = new Set(PJ.filter(p => p.engineer_id === ME()).map(p => p.id));
+  let room = params.get('r') || 'team', lens = params.get('l') || 'all', prj = params.get('p') || '', msgs = [], dms = [], reads = {}, urls = {}, bar = [];
+  if (prj && prj !== 'mine' && !PN[prj]) prj = '';
+  if (prj === 'mine' && !MINE.size) prj = '';
+  const S = { text: '', mentions: new Map(), project: prj && prj !== 'mine' ? prj : '', files: [], reply: null, pop: null };
+  const inView = r => !prj || (prj === 'mine' ? MINE.has(r.project_id) : r.project_id === prj);
+  const short = s => { s = String(s || '').replace(/^(مشروع|تطوير|إنشاء|توريد وتركيب)\s+/, ''); return s.length > 26 ? s.slice(0, 25) + '…' : s; };
   const focusMsg = +params.get('m') || 0;
   if (focusMsg) { try { const m = await q(sb.from('chat_messages').select('room').eq('id', focusMsg).maybeSingle()); if (m) room = m.room; } catch (e) { } }
 
@@ -59,11 +65,48 @@ export async function mountChat(root, params) {
   const load = async () => {
     let qq = sb.from('chat_messages').select('*').eq('room', room).eq('deleted', false).order('id', { ascending: false }).limit(200);
     if (room === 'team' && lens === 'dec') qq = qq.eq('is_decision', true);
-    if (room === 'team' && prj) qq = qq.eq('project_id', prj);
+    if (room === 'team' && prj === 'mine') qq = qq.in('project_id', MINE.size ? [...MINE] : ['00000000-0000-0000-0000-000000000000']);
+    else if (room === 'team' && prj) qq = qq.eq('project_id', prj);
     msgs = (await q(qq)).reverse();
     const imgs = msgs.flatMap(m => (m.files || []).filter(f => /^image\//.test(f.mime || '')).map(f => f.path)).filter(p => !urls[p]);
     if (imgs.length) { const { data } = await sb.storage.from('project-files').createSignedUrls(imgs, 3600); (data || []).forEach((d, k) => urls[imgs[k]] = d.signedUrl); }
   };
+  // شريط المشاريع: ما نُوقش آخر 14 يوماً، الأحدث أولاً، وغير المقروء لكل مشروع
+  const loadBar = async () => {
+    const since = new Date(Date.now() - 14 * 864e5).toISOString();
+    const { data } = await sb.from('chat_messages').select('id,project_id,author').eq('room', 'team').eq('deleted', false).not('project_id', 'is', null).gte('created_at', since).order('id', { ascending: false }).limit(1500);
+    const by = {}; (data || []).forEach(m => { const b = by[m.project_id] || (by[m.project_id] = { id: m.project_id, last: m.id, un: 0 }); if (m.author !== ME() && m.id > Math.max(reads.team || 0, reads['team#' + m.project_id] || 0)) b.un++; });
+    bar = Object.values(by).filter(b => PN[b.id]).sort((a, b) => b.last - a.last);
+  };
+  const barHtml = () => {
+    const ids = bar.map(b => b.id); if (prj && prj !== 'mine' && !ids.includes(prj)) ids.unshift(prj);
+    const un = id => bar.find(b => b.id === id)?.un || 0, unMine = bar.filter(b => MINE.has(b.id)).reduce((s, b) => s + b.un, 0);
+    const chip = (v, label, n, cls = '') => `<button type="button" data-prj="${v}" class="${cls} ${prj === v ? 'on' : ''}" title="${esc(v && v !== 'mine' ? PN[v] || '' : label)}">${label}${n ? `<em>${n > 99 ? '99+' : n}</em>` : ''}</button>`;
+    return `<nav class="ch-pbar" id="chPbar" aria-label="تصفية بالمشروع">${chip('', 'الكل', 0)}${MINE.size ? chip('mine', ico('folder') + ' مشاريعي', unMine, 'mine') : ''}
+      ${ids.map(id => chip(id, '#' + esc(short(PN[id])), un(id), MINE.has(id) ? 'pc my' : 'pc')).join('')}<button type="button" data-prj="+" class="add">＋ مشروع</button></nav>`;
+  };
+  const drawBar = () => { const b = $('#chPbar', root); if (!b) return; b.outerHTML = barHtml(); bindBar(); $('#chPbar .on', root)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+  // تعليم المقروء حسب ما يظهر: «الكل» يقرأ الغرفة، والتصفية تقرأ مشاريعها فقط
+  const seen = async (list = msgs) => {
+    const last = list.at(-1)?.id; if (!last || (room === 'team' && lens === 'dec')) return;
+    if (room !== 'team' || !prj) { reads[room] = Math.max(reads[room] || 0, last); await markRead(room, last); }
+    else { const mx = {}; list.forEach(m => { if (m.project_id) mx[m.project_id] = Math.max(mx[m.project_id] || 0, m.id); });
+      const rows = Object.entries(mx).filter(([pid, id]) => id > (reads['team#' + pid] || 0)).map(([pid, id]) => { reads['team#' + pid] = id; return ['team#' + pid, id]; }); await markReadMany(rows); }
+    if (room === 'team') { await loadBar(); drawBar(); }
+  };
+  const setPrj = async v => {
+    const old = prj; prj = v; if (old && old !== 'mine' && S.project === old) S.project = ''; if (v && v !== 'mine') S.project = v;
+    S.text = $('#chT', root)?.value ?? S.text;
+    await afterModal(); history.replaceState(null, '', '#/chat' + (v ? '?p=' + v : '')); await load(); draw(); seen();
+  };
+  const pickProject = async () => {
+    const norm = s => String(s).replace(/[إأآ]/g, 'ا'), L = [...PJ].sort((a, b) => (MINE.has(b.id) - MINE.has(a.id)) || a.name.localeCompare(b.name, 'ar'));
+    const row = p => `<button data-pp="${p.id}">${MINE.has(p.id) ? ico('folder') : '#'} ${esc(p.name)}</button>`;
+    return modal(`<input type="search" id="ppQ" placeholder="ابحث باسم المشروع…" style="width:100%;margin-bottom:8px"><div class="ch-menu" id="ppL">${L.map(row).join('')}</div>`,
+      { title: 'اختر مشروعاً', onOpen: (w, c) => { const bindL = () => $$('[data-pp]', w).forEach(b => b.onclick = () => c(b.dataset.pp)); bindL();
+        $('#ppQ', w).oninput = e => { const qv = norm(e.target.value.trim()); $('#ppL', w).innerHTML = L.filter(p => norm(p.name).includes(qv)).map(row).join('') || '<p class="muted small">لا نتائج</p>'; bindL(); }; setTimeout(() => $('#ppQ', w)?.focus(), 50); } });
+  };
+  const bindBar = () => $$('[data-prj]', root).forEach(b => b.onclick = async () => { let v = b.dataset.prj; if (v === '+') { v = await pickProject(); if (!v) return; } if (v === prj) v = ''; await setPrj(v); });
   const replied = id => msgs.some(x => x.reply_to === id);
   const visible = () => msgs.filter(m => lens === 'all' || lens === 'dec' ? true
     : lens === 'me' ? (m.mentions || []).includes(ME()) || msgs.find(x => x.id === m.reply_to)?.author === ME()
@@ -85,26 +128,26 @@ export async function mountChat(root, params) {
   };
   const listHtml = () => { const V = visible(); let out = '', day = '', prev = null;
     V.forEach(m => { const d = m.created_at.slice(0, 10); if (d !== day) { day = d; prev = null; out += `<div class="ch-day"><span>${d === today() ? 'اليوم' : dateAr(d)}</span></div>`; } out += msgHtml(m, prev); prev = m; });
-    return out || `<div class="ch-empty">${lens === 'me' ? 'لا شيء يخصك هنا 👌' : lens === 'dec' ? 'لا قرارات مسجلة بعد. علّم أي رسالة «قرار» من خياراتها.' : lens === 'open' ? 'لا أسئلة بلا رد 👌' : 'ابدأ المحادثة… اكتب @ للإشارة لزميل و# لوسم المشروع.'}</div>`; };
+    return out || `<div class="ch-empty">${lens === 'me' ? 'لا شيء يخصك هنا 👌' : lens === 'dec' ? 'لا قرارات مسجلة بعد. علّم أي رسالة «قرار» من خياراتها.' : lens === 'open' ? 'لا أسئلة بلا رد 👌' : prj === 'mine' ? 'لا رسائل عن مشاريعك بعد.' : prj ? 'لا رسائل عن هذا المشروع بعد — اكتب هنا وتُوسم رسالتك عليه تلقائياً.' : 'ابدأ المحادثة… اكتب @ للإشارة لزميل و# لوسم المشروع.'}</div>`; };
   const title = () => room === 'team' ? 'محادثة القسم' : (N[other(room)] || 'محادثة خاصة');
   const roomsHtml = () => `<a href="#" data-room="team" class="ch-r ${room === 'team' ? 'on' : ''}"><i>${ico('users')}</i><span><b>محادثة القسم</b><small>كل الفريق</small></span></a>
     <div class="ch-rh">خاص <button type="button" id="chNewDm" title="محادثة خاصة جديدة">＋</button></div>
     ${dms.map(d => { const o = other(d.room); return `<a href="#" data-room="${d.room}" class="ch-r ${room === d.room ? 'on' : ''}"><i class="ch-av sm">${esc((N[o] || '؟').trim()[0])}</i><span><b>${esc(N[o] || '—')}</b><small>${esc(d.last.body.slice(0, 40))}</small></span>${d.unread && room !== d.room ? `<em>${d.unread}</em>` : ''}</a>`; }).join('') || '<p class="muted small">لا محادثات خاصة بعد.</p>'}`;
   const composer = () => `<div class="ch-cmp">${S.reply ? `<div class="ch-rp">${ico('back')} ردّ على <b>${esc(N[S.reply.author] || '')}</b>: ${esc(S.reply.body.slice(0, 80))}<button type="button" id="chRpX">✕</button></div>` : ''}
       <div class="ch-chips">${S.project ? `<span class="ch-pj">#${esc(PN[S.project] || '')}<button type="button" id="chPjX">✕</button></span>` : ''}${S.files.map((f, k) => `<span class="ib-chip">${esc(f.name.slice(0, 24))}<button type="button" data-frm="${k}">✕</button></span>`).join('')}</div>
-      <div class="ch-in"><label class="ch-ib" title="صورة أو ملف">${ico('clip')}<input type="file" id="chF" multiple hidden></label><textarea id="chT" rows="1" placeholder="اكتب رسالة… @ لزميل، # للمشروع">${esc(S.text)}</textarea><button type="button" class="ch-ib" id="chMic" title="تحدّث">${ico('mic')}</button><button type="button" class="ch-send" id="chSend" title="إرسال">${ico('send')}</button></div>
+      <div class="ch-in"><label class="ch-ib" title="صورة أو ملف">${ico('clip')}<input type="file" id="chF" multiple hidden></label><textarea id="chT" rows="1" placeholder="${room === 'team' && S.project ? 'اكتب عن #' + esc(short(PN[S.project]).replace(/…$/, '')) + ' — @ لزميل' : 'اكتب رسالة… @ لزميل، # للمشروع'}">${esc(S.text)}</textarea><button type="button" class="ch-ib" id="chMic" title="تحدّث">${ico('mic')}</button><button type="button" class="ch-send" id="chSend" title="إرسال">${ico('send')}</button></div>
       <div class="ch-pop" id="chPop" hidden></div></div>`;
   const draw = () => {
     root.innerHTML = `<div class="ch ${room === 'team' ? '' : 'dm'}"><aside class="ch-side" id="chSide">${roomsHtml()}</aside>
       <section class="ch-main"><header class="ch-top"><button type="button" class="ch-ib ch-rbtn" id="chRooms">${ico('menu')}</button><h1>${esc(title())}</h1><span class="sp"></span>
         ${room === 'team' ? `<nav class="ch-lens">${[['all', 'الكل'], ['me', 'يخصني'], ['dec', 'قرارات'], ['open', 'بلا رد']].map(([k, v]) => `<button type="button" data-lens="${k}" class="${lens === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
-        <select id="chPrj"><option value="">كل المشاريع</option>${PJ.map(p => `<option value="${p.id}" ${prj === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}</header>
+` : ''}</header>${room === 'team' ? barHtml() : ''}
         <div class="ch-list" id="chList">${listHtml()}</div>${composer()}</section></div>`;
     bind(); const L = $('#chList', root);
     if (focusMsg && $('#m' + focusMsg, root)) $('#m' + focusMsg, root).scrollIntoView({ block: 'center' }); else L.scrollTop = L.scrollHeight;
   };
   const redrawList = (stick = true) => { const L = $('#chList', root); if (!L) return; const near = L.scrollHeight - L.scrollTop - L.clientHeight < 120; L.innerHTML = listHtml(); bindList(); if (stick && near) L.scrollTop = L.scrollHeight; };
-  const enter = async r => { room = r; lens = 'all'; prj = ''; S.reply = null; history.replaceState(null, '', '#/chat' + (r === 'team' ? '' : '?r=' + r)); await load(); draw(); markRead(room, msgs.at(-1)?.id); $('#chSide', root)?.classList.remove('open'); };
+  const enter = async r => { room = r; lens = 'all'; prj = ''; S.reply = null; S.project = ''; await afterModal(); history.replaceState(null, '', '#/chat' + (r === 'team' ? '' : '?r=' + r)); await load(); draw(); seen(); $('#chSide', root)?.classList.remove('open'); };
 
   // ---------- الإكمال التلقائي لـ @ و#
   const tokenAt = ta => { const v = ta.value.slice(0, ta.selectionStart), m = v.match(/(^|\s)([@#])([^\s@#]*)$/); return m ? { kind: m[2], q: m[3], start: ta.selectionStart - m[3].length - 1 } : null; };
@@ -131,7 +174,7 @@ export async function mountChat(root, params) {
       if (!msgs.some(m => m.id === row.id)) msgs.push(row);
       S.text = ''; S.files = []; S.reply = null; S.mentions.clear(); if (room !== 'team') S.project = '';
       if (F.some(f => /^image\//.test(f.mime))) { const ps = F.filter(f => /^image\//.test(f.mime)).map(f => f.path); const { data } = await sb.storage.from('project-files').createSignedUrls(ps, 3600); (data || []).forEach((d, k) => urls[ps[k]] = d.signedUrl); }
-      drawComposer(); redrawList(false); const L = $('#chList', root); L.scrollTop = L.scrollHeight; markRead(room, row.id); $('#chT', root).focus();
+      drawComposer(); redrawList(false); const L = $('#chList', root); L.scrollTop = L.scrollHeight; seen([row]); $('#chT', root).focus();
     } catch (e) { btn.disabled = false; err(e); }
   };
 
@@ -205,7 +248,7 @@ export async function mountChat(root, params) {
     bindList(); bindComposer();
     $$('[data-room]', root).forEach(a => a.onclick = e => { e.preventDefault(); enter(a.dataset.room); });
     $$('[data-lens]', root).forEach(b => b.onclick = async () => { const was = lens; lens = b.dataset.lens; if (was === 'dec' || lens === 'dec') await load(); draw(); });
-    const pj = $('#chPrj', root); if (pj) pj.onchange = async () => { prj = pj.value; await load(); draw(); };
+    bindBar();
     $('#chRooms', root).onclick = () => $('#chSide', root).classList.toggle('open');
     $('#chNewDm', root).onclick = async () => { const id = await modal(`<div class="ch-menu">${PEOPLE.filter(p => p.id !== ME()).map(p => `<button data-u="${p.id}">${ico('user')} ${esc(p.full_name)}</button>`).join('')}</div>`, { title: 'محادثة خاصة مع…', onOpen: (w, c) => $$('[data-u]', w).forEach(b => b.onclick = () => c(b.dataset.u)) }); if (id) enter(dmRoom(ME(), id)); };
   };
@@ -215,13 +258,15 @@ export async function mountChat(root, params) {
     const r = p.new; if (!r || !r.id) return;
     if (p.eventType === 'INSERT') {
       if (r.room === room) { if (msgs.some(m => m.id === r.id)) return; if ((r.files || []).some(f => /^image\//.test(f.mime || ''))) { const ps = r.files.map(f => f.path); const { data } = await sb.storage.from('project-files').createSignedUrls(ps, 3600); (data || []).forEach((d, k) => urls[ps[k]] = d.signedUrl); }
-        if ((room !== 'team' || ((!prj || r.project_id === prj) && lens !== 'dec'))) { msgs.push(r); redrawList(); } if (document.visibilityState === 'visible') markRead(room, r.id); }
+        const show = room !== 'team' || (inView(r) && lens !== 'dec');
+        if (show) { msgs.push(r); redrawList(); if (document.visibilityState === 'visible') seen([r]); }
+        else if (room === 'team' && r.project_id && r.author !== ME()) { const b = bar.find(x => x.id === r.project_id); if (b) { b.un++; b.last = r.id; } else bar.unshift({ id: r.project_id, last: r.id, un: 1 }); bar.sort((a, c) => c.last - a.last); drawBar(); } }
       else { await loadRooms(); const s = $('#chSide', root); if (s) { s.innerHTML = roomsHtml(); bind(); } chatUnread(); }
     } else if (p.eventType === 'UPDATE') { const i = msgs.findIndex(m => m.id === r.id); if (i >= 0) { if (r.deleted) msgs.splice(i, 1); else msgs[i] = r; redrawList(false); } }
   }).subscribe();
   onHash = () => { if (!location.hash.startsWith('#/chat')) stopChat(); }; addEventListener('hashchange', onHash);
 
-  await Promise.all([loadRooms(), load()]); draw(); markRead(room, msgs.at(-1)?.id);
+  await loadRooms(); await Promise.all([loadBar(), load()]); draw(); seen();
   if (S.project) setTimeout(() => $('#chT', root)?.focus(), 100);
 }
 

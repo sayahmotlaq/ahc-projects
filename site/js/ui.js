@@ -17,6 +17,8 @@ export function toast(msg, kind = '') {
 export function err(e) { console.error(e); toast(typeof e === 'string' ? e : (e?.message || 'حدث خطأ'), 'bad'); }
 
 let _backing = null;
+// انتظر اكتمال رجوع السجل بعد إغلاق نافذة (قبل أي replaceState)
+export const afterModal = () => _backing || Promise.resolve();
 export function modal(html, { title = '', wide = false, onOpen } = {}) {
   return new Promise(resolve => {
     const wrap = document.createElement('div'); wrap.className = 'mwrap';
