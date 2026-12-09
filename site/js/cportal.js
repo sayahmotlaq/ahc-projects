@@ -111,9 +111,10 @@ async function detail(s, rows) {
     ${s.status === 'decided' ? `<div class="cp-dec d-${s.decision}"><div>${decBadge(s.decision)}<small class="muted">${esc(names[s.decided_by] || '')} · ${dateAr(s.decided_at)}</small></div>${s.decision_note ? `<p class="pre">${esc(s.decision_note)}</p>` : ''}${s.engineer_note ? `<p class="pre small"><b>الملاحظات الفنية:</b> ${esc(s.engineer_note)}</p>` : ''}</div>
       ${files.some(f => f.side === 'response') ? `<h3 class="sub-h">مرفقات الرد</h3><div>${fl('response')}</div>` : ''}` : ''}
     ${chain.length ? `<h3 class="sub-h">تسلسل التقديمات</h3><ul class="rlist">${chain.map(c => `<li><span class="ltr">${c.rev ? 'R' + c.rev : 'الأصل'}</span> — ${dateAr(c.submitted_on)} — ${c.status === 'decided' ? DECISION[c.decision] : 'قيد الإجراء'}</li>`).join('')}</ul>` : ''}
-    <div class="btnrow end wrap mt12">${mine ? '<button class="btn danger" data-del>حذف الطلب</button><button class="btn" data-edit>تعديل وإضافة ملفات</button>' : ''}${canResub ? '<button class="btn primary" data-resub>إعادة التقديم</button>' : ''}<span class="sp"></span><button class="btn" data-x>إغلاق</button></div>`,
+    <div class="btnrow end wrap mt12"><button class="btn" data-spdf>${ico('print')} النموذج PDF</button>${mine ? '<button class="btn danger" data-del>حذف الطلب</button><button class="btn" data-edit>تعديل وإضافة ملفات</button>' : ''}${canResub ? '<button class="btn primary" data-resub>إعادة التقديم</button>' : ''}<span class="sp"></span><button class="btn" data-x>إغلاق</button></div>`,
   { title: `${subNo(s)} — ${s.title}`, wide: true, onOpen: (w, close) => {
     $$('[data-file]', w).forEach(b => b.onclick = () => openFile(files.find(f => f.id === +b.dataset.file)));
+    $('[data-spdf]', w).onclick = async () => (await import('./formpdf.js')).submittalPdf(s, p ? { ...p, contractor: ME?.name || '', engineer_name: p.engineer?.name || '', progress_actual: p.actual } : null, files, names || {});
     const re = () => dispatchEvent(new HashChangeEvent('hashchange'));
     const e = $('[data-edit]', w); if (e) e.onclick = () => { close(); subForm(p, s, null, re); };
     const r = $('[data-resub]', w); if (r) r.onclick = () => { close(); subForm(p, null, s, re); };

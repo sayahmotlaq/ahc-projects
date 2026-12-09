@@ -14,19 +14,29 @@ const sec = (t, v) => v ? `<div class="cr-sec"><b>${t}</b><p class="pre">${esc(v
 async function photoUrls(list) { const ps = (list || []).map(x => x.path).filter(Boolean); if (!ps.length) return []; const { data } = await sb.storage.from(BUCKET).createSignedUrls(ps, 3600); return (data || []).map((d, i) => ({ url: d.signedUrl, name: list[i]?.file_name || '' })); }
 
 // عرض التقرير (مشترك)
+// طباعة التقرير بنموذج التجمع (المقاول والمهندس)
+let CUR = null, LASTP = null;
+document.addEventListener('click', async e => { const b = e.target.closest('[data-rpdf]'); if (!b || !CUR) return;
+  try { const { r, company, ph } = CUR; let P = LASTP;
+    if (!sb || !P) return; const isC = !!P.engineer && !P.engineer_id;
+    if (!isC) { const full = await q(sb.from('projects').select('id,name,ref,type,stage,facility,facility_id,contractor,contract_value,start_date,end_date,revised_end_date,extra_days,progress_actual,engineer_name').eq('id', P.id).maybeSingle()); if (full) P = full; }
+    const ids = [r.created_by, r.reviewed_by].filter(Boolean); const names = ids.length ? await q(sb.rpc('c_names', { ids })).catch(() => ({})) : {};
+    let co = company || P.contractor || ''; if (!co && isC) { const me = await q(sb.rpc('c_me')).catch(() => null); co = me?.name || ''; }
+    (await import('./formpdf.js')).creportPdf(r, P, co, ph, names || {}); } catch (x) { err(x); } });
 async function reportView(r, company, actions = '') {
-  const ph = await photoUrls(r.photos);
+  const ph = await photoUrls(r.photos); CUR = { r, company, ph };
   return `<div class="kvs"><div class="kv"><span>النوع</span><b>${KIND[r.kind]}</b></div><div class="kv"><span>${r.kind === 'weekly' ? 'الفترة' : 'التاريخ'}</span><b>${r.kind === 'weekly' && r.period_from ? dateAr(r.period_from) + ' — ' : ''}${dateAr(r.report_date)}</b></div>${company ? `<div class="kv"><span>المقاول</span><b>${esc(company)}</b></div>` : ''}<div class="kv"><span>الحالة</span><b>${rstB(r.status)}</b></div>${r.weather ? `<div class="kv"><span>الطقس</span><b>${esc(r.weather)}</b></div>` : ''}${r.progress != null ? `<div class="kv"><span>تقدير المقاول للإنجاز</span><b>${Number(r.progress)}%</b></div>` : ''}</div>
     ${r.status === 'returned' && r.review_note ? `<div class="alert bad">${ico('alert')} ملاحظة المهندس: ${esc(r.review_note)}</div>` : r.status === 'accepted' && r.review_note ? `<div class="alert ok">${esc(r.review_note)}</div>` : ''}
     ${sec('الأعمال المنفذة', r.work_done)}
     ${(r.manpower || []).length ? `<div class="cr-sec"><b>العمالة في الموقع (${men(r)})</b><div class="cr-men">${r.manpower.map(x => `<span>${esc(x.t)} <em>${Number(x.n) || 0}</em></span>`).join('')}</div></div>` : ''}
     ${sec('المعدات', r.equipment)}${sec('المواد الموردة', r.materials)}${sec('الأعمال المخططة للفترة القادمة', r.next_plan)}${sec('المعوقات والملاحظات', r.issues)}${sec('السلامة والصحة المهنية', r.hse)}
     ${ph.length ? `<div class="cr-sec"><b>الصور (${ph.length})</b><div class="cr-ph">${ph.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt="${esc(x.name)}" loading="lazy"></a>`).join('')}</div></div>` : ''}
-    <div class="btnrow end wrap mt12">${actions}<span class="sp"></span><button class="btn" data-x>إغلاق</button></div>`;
+    <div class="btnrow end wrap mt12">${actions}<span class="sp"></span><button class="btn" data-rpdf>${ico('print')} التقرير PDF</button><button class="btn" data-x>إغلاق</button></div>`;
 }
 
 // ================= المقاول: تقاريري
 export async function cReportsPage(t, p, params, refresh) {
+  LASTP = p;
   const rows = await q(sb.from('c_reports').select('*').eq('project_id', p.id).order('report_date', { ascending: false }).order('id', { ascending: false }));
   const due = p.report_freq === 'daily' ? 'يومياً' : p.report_freq === 'weekly' ? 'أسبوعياً' : '';
   t.innerHTML = `<div class="pcard"><div class="toolbar"><h2 class="h2s">تقارير الموقع</h2><span class="sp"></span>${p.stage === 'execution' || rows.length ? `<button class="btn primary" data-k="daily">${ico('plus')} تقرير يومي</button><button class="btn" data-k="weekly">${ico('plus')} تقرير أسبوعي</button>` : ''}</div>
@@ -122,6 +132,7 @@ async function schedForm(p, items, open, done) {
 
 // ================= المهندس: تقارير المقاول في المشروع
 export async function projectCReports(t, p, params) {
+  LASTP = p;
   const [rows, team] = await Promise.all([q(sb.from('c_reports').select('*').eq('project_id', p.id).order('report_date', { ascending: false }).order('id', { ascending: false })), q(sb.rpc('c_project_team', { p: p.id }))]);
   const cn = id => team.find(c => c.id === id)?.name || '';
   const mgr = isMgr(p), pend = rows.filter(r => r.status === 'submitted');

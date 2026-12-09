@@ -160,52 +160,16 @@ async function editor(root, id, params, st = null) {
   const dl = $('#mnDel', root); if (dl) dl.onclick = async () => { if (!await confirm('حذف هذه المسودة؟', 'حذف', true)) return; try { await q(sb.from('minutes').delete().eq('id', id)); location.hash = P ? `#/project/${P.id}/minutes` : '#/minutes'; } catch (e) { err(e); } };
 }
 
-// ---------- PDF بهوية التجمع: كليشة رسمية، بطاقة المشروع، جداول بحدود، قائمة تحقق بمربعات، وجدول توقيعات
+// ---------- PDF بهوية التجمع (الكليشة والبطاقة والتوقيعات من formpdf.js)
 async function pdf(m, T, P) {
-  const { prepDoc, openDoc } = await import('./pdfdoc.js'); const win = prepDoc(); if (!win) return;
-  const { issueDoc } = await import('./docctl.js'); const code = await issueDoc({ kind: 'min', ref: m.id || '', title: T.name + (P ? ' — ' + P.name : '') });
-  const D = m.data, dt = D.f.date || m.doc_date, final = m.status === 'final';
-  const hij = d => { try { return new Date(d).toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }); } catch (e) { return ''; } };
-  const val = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? dateAr(v) : esc(v || '').replace(/\n/g, '<br>');
-  const fcode = 'AHC-TSD-PRJ-F-' + T.code;
-  // جدول «عنوان | قيمة» بعمودين من الأزواج
-  const kv = (rows) => { const out = []; let buf = []; rows.forEach(r => { if (r[2] === 'w') { if (buf.length) { out.push(buf); buf = []; } out.push([r]); } else { buf.push(r); if (buf.length === 2) { out.push(buf); buf = []; } } }); if (buf.length) out.push(buf);
-    return `<table class="kv">${out.map(row => `<tr>${row.length === 1 ? `<th>${row[0][0]}</th><td colspan="3">${row[0][1] || '—'}</td>` : row.map(([l, v]) => `<th>${l}</th><td>${v || '—'}</td>`).join('')}</tr>`).join('')}</table>`; };
-  let sn = 0; const H = t => `<h2><span>${++sn}</span>${t}</h2>`;
-  const box = v => v ? '☑' : '☐';
-  const body = `${final ? '' : '<div class="wm">مسودة</div>'}
-    <table class="kl"><tr>
-      <td class="kl-r"><img src="%%LOGO%%" alt=""><div><b>تجمع الأحساء الصحي</b><span>إدارة الخدمات الفنية</span><span>قسم المشاريع</span></div></td>
-      <td class="kl-c"><h1>${esc(T.name)}</h1><span dir="ltr">${fcode} · Rev. 1.0</span>${T.gov ? `<span>الإجراء الحاكم: ${T.gov}</span>` : ''}</td>
-      <td class="kl-l"><table><tr><th>الرقم المرجعي</th><td dir="ltr">${esc(m.ref_no || '— مسودة —')}</td></tr><tr><th>التاريخ</th><td>${dateAr(dt)}</td></tr><tr><th>الموافق</th><td>${hij(dt)}</td></tr></table></td>
-    </tr></table>
-    ${m.title ? `<p class="mt">${esc(m.title)}</p>` : ''}
-    ${H('بيانات المشروع')}${kv(pinfo(P).map(([l, v, w]) => [l, esc(v || ''), w]))}
-    ${T.secs.map(s => {
-      if (s.t === 'f') { const rows = s.f.filter(f => String(D.f[f[0]] ?? '').trim()).map(f => [f[1], val(D.f[f[0]]), f[2] === 'textarea' ? 'w' : '']); return rows.length ? H(s.title) + kv(rows) : ''; }
-      if (s.t === 'x') return D.x[s.k] ? H(s.title) + `<div class="tx">${val(D.x[s.k])}</div>` : '';
-      if (s.t === 'c') return H(s.title) + `<table class="ck"><thead><tr><th class="c">م</th><th>البند</th><th class="c">مطابق</th><th class="c">غير مطابق</th><th class="c">لا ينطبق</th><th>ملاحظات</th></tr></thead><tbody>${s.items.map((it, j) => { const a = D.c[s.k]?.[j] || {}; return `<tr><td class="c">${j + 1}</td><td>${esc(it)}</td><td class="c y">${box(a.v === 'y')}</td><td class="c n">${box(a.v === 'n')}</td><td class="c">${box(a.v === 'na')}</td><td>${esc(a.n || '')}</td></tr>`; }).join('')}</tbody></table>`;
-      if (s.t === 't') { const R0 = (D.t[s.k] || []).filter(r => Object.values(r).some(v => String(v || '').trim())); const R = R0.length ? R0 : [{}, {}];
-        return H(s.title) + `<table class="tb"><thead><tr><th class="c">م</th>${s.cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${R.map((r, i) => `<tr><td class="c">${i + 1}</td>${s.cols.map(c => `<td class="${c[3] === 'number' ? 'num' : ''}">${c[3] === 'date' && r[c[0]] ? dateAr(r[c[0]]) : esc(r[c[0]] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }
-      return ''; }).join('')}
-    ${T.close ? `<p class="cl">${T.close}</p>` : ''}
-    <div class="sgw">${H('التوقيعات')}<table class="sg"><thead><tr><th class="c">م</th><th>الصفة</th><th>الاسم</th><th>التوقيع</th><th>التاريخ</th></tr></thead><tbody>${D.s.map((s2, i) => `<tr><td class="c">${i + 1}</td><td>${esc(s2.r)}</td><td><b>${esc(s2.n || '')}</b></td><td></td><td></td></tr>`).join('')}</tbody></table></div>`;
-  openDoc({ win, title: T.name + (m.ref_no ? ' ' + m.ref_no : ''), body, docCode: code, footC: `${fcode} · ${m.ref_no || 'مسودة'}`, css: `
-    .wm{position:fixed;top:50%;left:50%;width:120mm;text-align:center;font-size:90pt;font-weight:800;color:rgba(192,57,43,.06);transform:translate(-50%,-50%) rotate(-30deg);z-index:0;pointer-events:none;white-space:nowrap}
-    .kl{width:100%;border-collapse:collapse;border:1.5px solid #153E5C;margin-bottom:10px;table-layout:fixed}.kl td{vertical-align:middle;padding:8px 10px}
-    .kl-r{width:31%;border-left:1px solid #CBD5DF}.kl-r img{height:44px;display:block;margin:0 0 4px}.kl-r div{display:flex;flex-direction:column;font-size:8pt;color:#5B6B7A;line-height:1.5}.kl-r b{font-size:10pt;color:#153E5C}
-    .kl-c{text-align:center;border-left:1px solid #CBD5DF}.kl-c h1{margin:0 0 4px;font-size:16pt;color:#153E5C}.kl-c span{display:block;font-size:8pt;color:#5B6B7A}
-    .kl-l{width:33%;padding:4px!important}.kl-l table{width:100%;border-collapse:collapse;font-size:8.5pt}.kl-l th{background:#EAF3F9;color:#153E5C;text-align:right;padding:3px 6px;width:40%;white-space:nowrap;font-size:8pt;border:1px solid #DCE5EC;font-weight:700}.kl-l td{padding:3px 6px;border:1px solid #DCE5EC;font-weight:700;color:#153E5C}
-    .mt{font-weight:700;color:#153E5C;margin:0 0 6px;font-size:11pt}
-    h2{display:flex;align-items:center;gap:6px;font-size:11pt;color:#fff;background:#153E5C;margin:12px 0 0;padding:4px 10px;border-radius:4px 4px 0 0;break-after:avoid}h2 span{background:#27A8DF;border-radius:50%;width:18px;height:18px;display:inline-grid;place-items:center;font-size:8.5pt}
-    table.kv,table.ck,table.tb,table.sg{width:100%;border-collapse:collapse;font-size:9.5pt;position:relative;z-index:1}
-    table.kv{table-layout:fixed}table.kv th{background:#F1F6FA;color:#153E5C;text-align:right;font-weight:700;width:19%;padding:5px 8px;border:1px solid #CBD5DF;font-size:8.5pt;line-height:1.4}table.kv td{padding:5px 8px;border:1px solid #CBD5DF;width:32%}
-    table.ck th,table.tb th,table.sg th{background:#EAF3F9;color:#153E5C;padding:5px 6px;text-align:right;border:1px solid #CBD5DF;font-size:9pt}
-    table.ck td,table.tb td,table.sg td{border:1px solid #CBD5DF;padding:5px 6px;vertical-align:top}
-    td.c,th.c{text-align:center!important;width:30px}table.ck td.c,table.ck th.c{width:64px;white-space:nowrap}table.ck td.c{font-size:12pt;line-height:1}table.ck td.c:first-child{font-size:9.5pt;width:30px}table.ck td.y{color:#0F7B5F}table.ck td.n{color:#C0392B}
-    td.num{text-align:left;direction:ltr}table.tb tbody tr{height:24px}
-    .tx{border:1px solid #CBD5DF;border-top:0;padding:8px 10px;font-size:10pt;line-height:1.9;min-height:40px}
-    .cl{margin:12px 0 0;padding:8px 12px;border-right:3px solid #27A8DF;background:#F7FAFC;font-size:9.5pt;line-height:1.9}
-    .sgw{break-inside:avoid}table.sg td{height:34px;vertical-align:middle}table.sg td:nth-child(4){width:24%}table.sg td:nth-child(5){width:15%}
-    tr{break-inside:avoid}` });
+  const { openForm, kv, box } = await import('./formpdf.js');
+  const D = m.data, val = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? dateAr(v) : esc(v || '').replace(/\n/g, '<br>');
+  const sections = T.secs.map(s => {
+    if (s.t === 'f') { const rows = s.f.filter(f => String(D.f[f[0]] ?? '').trim()).map(f => [f[1], val(D.f[f[0]]), f[2] === 'textarea' ? 'w' : '']); return rows.length ? [s.title, kv(rows)] : null; }
+    if (s.t === 'x') return D.x[s.k] ? [s.title, `<div class="tx">${val(D.x[s.k])}</div>`] : null;
+    if (s.t === 'c') return [s.title, `<table class="ck"><thead><tr><th class="c">م</th><th>البند</th><th class="bx">مطابق</th><th class="bx">غير مطابق</th><th class="bx">لا ينطبق</th><th>ملاحظات</th></tr></thead><tbody>${s.items.map((it, j) => { const a = D.c[s.k]?.[j] || {}; return `<tr><td class="c">${j + 1}</td><td>${esc(it)}</td><td class="bx y">${box(a.v === 'y')}</td><td class="bx n">${box(a.v === 'n')}</td><td class="bx">${box(a.v === 'na')}</td><td>${esc(a.n || '')}</td></tr>`; }).join('')}</tbody></table>`];
+    if (s.t === 't') { const R0 = (D.t[s.k] || []).filter(r => Object.values(r).some(v => String(v || '').trim())); const R = R0.length ? R0 : [{}, {}];
+      return [s.title, `<table class="tb"><thead><tr><th class="c">م</th>${s.cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${R.map((r, i) => `<tr><td class="c">${i + 1}</td>${s.cols.map(c => `<td class="${c[3] === 'number' ? 'num' : ''}">${c[3] === 'date' && r[c[0]] ? dateAr(r[c[0]]) : esc(r[c[0]] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`]; }
+    return null; });
+  await openForm({ title: T.name, code: 'AHC-TSD-PRJ-F-' + T.code, gov: T.gov ? 'الإجراء ' + T.gov : '', refNo: m.ref_no || '', date: D.f.date || m.doc_date, final: m.status === 'final', subtitle: m.title || '', project: P, sections, close: T.close || '', signs: D.s.map(x => [x.r, x.n]), issueKind: 'min', issueRef: m.id || '' });
 }
