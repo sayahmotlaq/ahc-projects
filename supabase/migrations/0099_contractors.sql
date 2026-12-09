@@ -26,7 +26,7 @@ create index if not exists contractor_projects_p on public.contractor_projects(p
 alter table public.invites add column if not exists contractor_id bigint references public.contractors(id) on delete cascade;
 alter table public.invites add column if not exists project_id uuid references public.projects(id) on delete set null;
 alter table public.invites drop constraint if exists invites_role_check;
-alter table public.invites add constraint invites_role_check check (role in ('admin','engineer','viewer','finance','clerk','facility','tech','head','requester','contractor'));
+alter table public.invites add constraint invites_role_check check (role in ('admin','engineer','viewer','finance','clerk','facility','tech','head','requester','contractor','coordinator'));
 
 -- ما يُشارك مع المقاول من المستندات والمخططات (اختيار المهندس لكل مستند)
 alter table public.documents add column if not exists c_share boolean not null default false;
