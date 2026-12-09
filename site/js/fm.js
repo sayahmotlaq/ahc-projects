@@ -56,15 +56,16 @@ const uchip = c => c ? `<span class="uchip" style="--c:#${G?.U?.[c]?.color || '6
 
 const allRows = async mk => { let out = [], i = 0; for (;;) { const d = await q(mk().range(i, i + 999)); out = out.concat(d); if (d.length < 1000) return out; i += 1000; } };
 async function load() {
-  const [fac, sys, latest, obs, rounds, people, tracks, hist] = await Promise.all([
+  const [fac, sys, latest, obs, rounds, people, tracks, hist, due] = await Promise.all([
     q(sb.from('facilities').select('id,name,kind,sort,active').eq('active', true).order('sort').order('name')),
     q(sb.from('fm_systems').select('*').order('sort')),
     q(sb.from('v_fm_latest').select('*')),
     q(sb.from('fm_obs').select('*').order('id', { ascending: false })),
     q(sb.from('fm_rounds').select('id,facility_id,period,status,submitted_at,updated_at,track').order('period', { ascending: false })),
-    q(sb.from('profiles').select('id,full_name,role').in('role', ['admin', 'facility', 'engineer'])),
+    q(sb.from('profiles').select('id,full_name,role,fac_ids').in('role', ['admin', 'facility', 'engineer'])),
     q(sb.from('fm_tracks').select('*').eq('active', true).order('sort')).catch(() => []),
     allRows(() => sb.from('fm_checks').select('round_id,system_code,status').order('round_id')).catch(() => []),
+    sb.from('settings').select('value').eq('key', 'fm_due_day').maybeSingle().then(r => +r.data?.value || 5, () => 5),
   ]);
   await govG();
   const F = Object.fromEntries(fac.map(f => [f.id, f])), S = Object.fromEntries(sys.map(s => [s.code, s]));
@@ -72,7 +73,7 @@ async function load() {
   const P = Object.fromEntries(people.map(p => [p.id, p]));
   const T = Object.fromEntries(tracks.map(t => [t.code, t]));
   sys.forEach(s => { s.track ||= 'SYS'; }); obs.forEach(o => { o.track ||= 'SYS'; }); rounds.forEach(r => { r.track ||= 'SYS'; });
-  D = { fac, everySys: sys, everyObs: obs, everyRounds: rounds, F, S, L, people, P, tracks, T, hist };
+  D = { fac, everySys: sys, everyObs: obs, everyRounds: rounds, F, S, L, people, P, tracks, T, hist, due };
   scope(TR);
   return D;
 }
@@ -105,10 +106,11 @@ export async function mountFM(root, tab = 'home', params = new URLSearchParams()
   const tabs = [...(TR === 'SYS' ? [['brief', 'الملخص التنفيذي']] : []), ['dash', TR === 'SYS' ? 'لوحة الفريق' : 'اللوحة'], ['round', TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'], ['obs', `الملاحظات <b class="fmcnt ${nLate ? 'bad' : ''}">${nOpen}</b>`], ...(isAdmin() ? [['systems', 'سجل البنود']] : []), ...(TR === 'SYS' ? [['report', 'التقرير الشهري']] : [])];
   const trCard = t => { const st = trackStats(t.code); const c = st.ready === null ? '' : st.ready >= 85 ? 'g' : st.ready >= 60 ? 'a' : 'r';
     return `<a class="fmtr ${!general && t.code === TR ? 'on' : ''}" href="#/fm/dash?t=${t.code}" style="--c:#${t.color}" title="${esc(t.name)}">${ico(t.icon || 'pulse')}<b>${esc(t.short || t.name)}</b><small><span class="${c}">${st.ready === null ? '—' : st.ready + '٪'}</span>${st.open ? `<em class="${st.late ? 'bad' : ''}">${st.open}</em>` : ''}</small></a>`; };
-  root.innerHTML = `<div class="fmhead"><div class="fmhead-t"><h1 class="pagetitle">المتابعة${general ? '' : ` <span class="fmhead-s" style="--c:#${tr.color}">${esc(tr.name)}</span>`}</h1><p class="muted m0" title="${esc(general ? '' : tr.intro || '')}">${general ? 'كل منشأة تُتابع بنفس الأقسام والترتيب، وكل ملاحظة مربوطة بإجرائها في دليل الحوكمة.' : esc(tr.intro || '')}</p></div>${canW() && !general ? `<div class="fmhead-a"><a class="btn primary" href="${tq('#/fm/round')}">${TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'}</a><button class="btn ghost" id="fmNewObs">＋ ملاحظة</button>${TR !== 'SYS' ? '<button class="btn ghost" id="fmBulk">لصق من تقرير</button>' : ''}</div>` : ''}</div>
+  root.innerHTML = `<div class="fmhead"><div class="fmhead-t"><h1 class="pagetitle">المتابعة${general ? '' : ` <span class="fmhead-s" style="--c:#${tr.color}">${esc(tr.name)}</span>`}</h1><p class="muted m0" title="${esc(general ? '' : tr.intro || '')}">${general ? 'كل منشأة تُتابع بنفس الأقسام والترتيب، وكل ملاحظة مربوطة بإجرائها في دليل الحوكمة.' : esc(tr.intro || '')}</p></div>${canW() && !general ? `<div class="fmhead-a"><a class="btn primary" href="${tq('#/fm/round')}">${TR === 'SYS' ? 'الجولة الشهرية' : 'تحديث الحالة'}</a><button class="btn ghost" id="fmNewObs">＋ ملاحظة</button>${TR !== 'SYS' ? '<button class="btn ghost" id="fmBulk">لصق من تقرير</button>' : '<button class="btn ghost" id="fmXl" title="ارفع ملف Excel الشهري نفسه وراجع الفروقات قبل اعتمادها">رفع ملف التحديث</button>'}</div>` : ''}</div>
     <nav class="fmtrs">${live.length > 1 ? `<a class="fmtr all ${general ? 'on' : ''}" href="#/fm/home">${ico('dash')}<b>نظرة عامة</b><small>كل الأقسام</small></a>` : ''}${live.map(trCard).join('')}${D.tracks.length > live.length && (canW() || isAdmin()) ? `<details class="fmtr-more"><summary>＋ أقسام لم تبدأ (${D.tracks.length - live.length})</summary><div>${D.tracks.filter(x => !live.includes(x)).map(trCard).join('')}</div></details>` : ''}</nav>
     ${general ? '' : `<nav class="fmtabs">${tabs.map(([k, v]) => `<a href="${tq('#/fm/' + k)}" class="${tab === k ? 'on' : ''}">${v}</a>`).join('')}</nav>`}<div id="fmBody"></div>`;
   $('#fmNewObs', root) && ($('#fmNewObs', root).onclick = () => obsForm(null, {}, () => mountFM(root, tab, params)));
+  $('#fmXl', root) && ($('#fmXl', root).onclick = async () => (await import('./fm_import.js')).importExcel({ D, ST, stLabel, suggestProc, lastStep: o => G.P[o.proc]?.steps?.length || o.step, reload: async () => { await load(); mountFM(root, tab, params); } }));
   $('#fmBulk', root) && ($('#fmBulk', root).onclick = () => bulkObs(() => mountFM(root, 'obs', new URLSearchParams('t=' + TR))));
   const t = $('#fmBody', root); const re = () => mountFM(root, tab, params);
   if (tab === 'brief') return (await import('./fm_brief.js')).viewBrief(t, { D, ST, late, cellDetail, obsDetail, uchip, pname, stLabel, re });
@@ -213,12 +215,38 @@ function viewDash(t, params, re) {
       <div class="fm2col">
         <div class="pcard"><h2>أكثر البنود تعثراً</h2>${worstSys.length ? `<div class="fmbars">${worstSys.map(({ s, n }) => `<div class="fmbar"><span>${esc(s.name)}</span><i><em style="width:${Math.round(n / D.fac.length * 100)}%"></em></i><b>${n}</b></div>`).join('')}</div><p class="muted small m0">عدد المنشآت التي فيها البند بحالة غير سليمة.</p>` : '<p class="muted">لا بنود متعثرة.</p>'}</div>
         <div class="pcard"><div class="toolbar m0"><h2 class="m0">ملاحظات تحتاج انتباهاً</h2><span class="sp"></span><a class="small" href="${tq('#/fm/obs')}">كل الملاحظات ‹</a></div>${crit.length ? `<div class="fmolist">${crit.map(obsRow).join('')}</div>` : '<p class="muted">لا ملاحظات مفتوحة.</p>'}</div>
-      </div>`;
+      </div>${TR === 'SYS' ? compliance() : ''}`;
+    $$('[data-rem]', t).forEach(b => b.onclick = () => remind(+b.dataset.rem, b));
     $$('.fmfilt [data-g]', t).forEach(b => b.onclick = () => { grp = b.dataset.g; render(); });
     $$('.fmc', t).forEach(b => b.onclick = () => cellDetail(+b.dataset.f, b.dataset.s, re));
     bindObsRows(t, re);
   };
   render();
+}
+
+// ---------- التزام المنشآت بالتحديث الشهري (من يحدّث، ومن تأخر، والتذكير)
+const mgrs = fid => D.people.filter(p => p.role === 'facility' && (p.fac_ids || []).map(Number).includes(fid));
+function dueInfo() { const m = thisMonth(), d = new Date().getDate(); return { m, d, due: D.due || 5, past: d > (D.due || 5) }; }
+function compliance() {
+  const { m, due, past } = dueInfo();
+  const rows = D.fac.map(f => { const r = D.rounds.find(x => x.facility_id === f.id && x.period === m), last = lastRound(f.id), mg = mgrs(f.id);
+    const st = r?.status === 'submitted' ? 'ok' : r ? 'dr' : past ? 'late' : 'wait'; return { f, r, last, mg, st }; })
+    .filter(x => x.last || x.mg.length).sort((a, b) => ({ late: 0, dr: 1, wait: 2, ok: 3 }[a.st] - { late: 0, dr: 1, wait: 2, ok: 3 }[b.st]) || a.f.sort - b.f.sort);
+  if (!rows.length) return '';
+  const ok = rows.filter(x => x.st === 'ok').length, noMgr = rows.filter(x => !x.mg.length).length;
+  const LB = { ok: ['معتمدة', 'ok'], dr: ['مسودة لم تُعتمد', 'dr'], late: ['متأخرة', 'late'], wait: ['لم تبدأ', 'wait'] };
+  return `<div class="pcard fmcomp"><div class="toolbar m0"><h2 class="m0">التزام التحديث الشهري — ${monthAr(m)}</h2><span class="sp"></span><span class="fmcomp-s"><b>${ok}</b> من ${rows.length} معتمدة · الموعد ${due} من الشهر</span></div>
+    <div class="fmcomp-bar"><i style="width:${Math.round(ok / rows.length * 100)}%"></i></div>
+    <div class="fmcomp-l">${rows.map(x => `<div class="fmcomp-r ${x.st}"><a href="${tq('#/fm/round?f=' + x.f.id)}"><b>${esc(x.f.name)}</b><small>${x.mg.length ? x.mg.map(p => esc(p.full_name || '')).join('، ') : '<span class="bad">لا مدير مرفق مسنداً</span>'}</small></a>
+      <span class="fmcomp-st ${LB[x.st][1]}">${LB[x.st][0]}</span><span class="muted small">${x.last ? 'آخر جولة ' + monthAr(x.last.period) : 'لا جولات'}</span>
+      ${isAdmin() && x.st !== 'ok' && x.mg.length ? `<button class="btn sm ghost" data-rem="${x.f.id}">تذكير</button>` : '<span></span>'}</div>`).join('')}</div>
+    ${noMgr && isAdmin() ? `<p class="muted small m0">${noMgr === 1 ? 'منشأة واحدة' : noMgr === 2 ? 'منشأتان' : noMgr < 11 ? noMgr + ' منشآت' : noMgr + ' منشأة'} بلا مدير مرفق مسند — أسنِد المنشآت من «المستخدمون» حتى يصلهم التذكير التلقائي.</p>` : `<p class="muted small m0">يصل مدير المرفق تذكير تلقائي قبل الموعد بيومين وحتى اعتماد الجولة، وتصل الإدارة قائمة المتأخرين بعد الموعد.</p>`}</div>`;
+}
+async function remind(fid, b) {
+  const note = await modal(`<p class="m0">يصل تنبيه لمدراء مرفق <b>${esc(D.F[fid]?.name || '')}</b> (${mgrs(fid).map(p => esc(p.full_name || '')).join('، ')}) بتحديث جولة ${monthAr(thisMonth())}.</p><label class="fld"><span>رسالة مختصرة (اختياري)</span><input id="rmN" maxlength="200" placeholder="مثال: نحتاجها قبل اجتماع الأحد"></label><div class="btnrow end"><button class="btn" data-x>إلغاء</button><button class="btn primary" id="rmGo">إرسال التذكير</button></div>`,
+    { title: 'تذكير بالتحديث', onOpen: (w, close) => { $('#rmGo', w).onclick = () => close($('#rmN', w).value.trim() || ''); } });
+  if (note === null) return;
+  try { const r = await q(sb.rpc('fm_remind', { fid, p_note: note })); if (!r?.ok) return toast('لا مدير مرفق لهذه المنشأة', 'bad'); toast(`أُرسل التذكير إلى ${r.sent}`); b.disabled = true; b.textContent = 'أُرسل ✓'; } catch (e) { err(e); }
 }
 
 function obsRow(o) {
@@ -265,7 +293,7 @@ async function viewRound(t, params, re) {
   const val = {}; D.sys.forEach(s => { val[s.code] = { status: C[s.code]?.status || prevOf(s.code)?.status || '', note: C[s.code]?.note || '' }; });
   const ro = !canW() || (round?.status === 'submitted' && !isAdmin());
   const f = D.F[fid];
-  t.innerHTML = pickers + `<div class="fmround-h"><div><h2 class="m0">${esc(f.name)} — ${esc(trk().name)} · ${monthAr(period)}</h2><p class="muted m0">${round ? (round.status === 'submitted' ? `معتمدة · ${dateAr(round.submitted_at)}` : 'مسودة لم تُعتمد بعد') : 'جولة جديدة: الحالات معبأة من آخر جولة، غيّر ما تغيّر فقط.'}</p></div><span class="sp"></span>${ro ? '' : `<button class="btn" id="rSave">حفظ مسودة</button><button class="btn primary" id="rSubmit">${round?.status === 'submitted' ? 'حفظ التعديلات' : 'اعتماد الجولة'}</button>`}</div>
+  t.innerHTML = pickers + `<div class="fmround-h"><div><h2 class="m0">${esc(f.name)} — ${esc(trk().name)} · ${monthAr(period)}</h2><p class="muted m0">${round ? (round.status === 'submitted' ? `معتمدة · ${dateAr(round.submitted_at)}` : 'مسودة لم تُعتمد بعد') : 'جولة جديدة: الحالات معبأة من آخر جولة، غيّر ما تغيّر فقط ثم اعتمد.'}${TR === 'SYS' && period === thisMonth() && round?.status !== 'submitted' ? ` <span class="fmdue ${dueInfo().past ? 'late' : ''}">${dueInfo().past ? 'تجاوزت' : 'الموعد'} ${D.due || 5} ${MONTHS[+period.slice(5, 7) - 1]}</span>` : ''}</p></div><span class="sp"></span><label class="chk fmonly"><input type="checkbox" id="rOnly"> غير السليمة والمتغيرة فقط</label>${ro ? '' : `<button class="btn" id="rSave">حفظ مسودة</button><button class="btn primary" id="rSubmit">${round?.status === 'submitted' ? 'حفظ التعديلات' : 'اعتماد الجولة'}</button>`}</div>
     <div class="fmprog" id="rProg"></div>
     ${Object.entries({ ...grpMap(), ...Object.fromEntries([...new Set(D.sys.map(s => s.grp))].filter(g => !grpMap()[g]).map(g => [g, GRP[g] || g])) }).map(([g, gl]) => { const ss = D.sys.filter(s => s.grp === g); if (!ss.length) return ''; return `<section class="fmgsec"><h3>${gl}</h3>${ss.map(s => { const p = prevOf(s.code); const oo = openObsOf(fid, s.code);
       return `<div class="fmrow" data-s="${s.code}"><div class="fmrow-n"><b>${esc(s.name)}${s.critical ? ' <span class="crit" title="نظام حرج">●</span>' : ''}</b><small>${esc(s.hint || '')}</small><span class="fmrow-m">${uchip(s.owner)}${p ? `<span class="muted small">السابق (${monthAr(p.period)}): ${esc(stLabel(p.status, s))}</span>` : ''}</span></div>
@@ -275,10 +303,12 @@ async function viewRound(t, params, re) {
   const paint = () => {
     let done = 0, bad = 0, need = 0;
     $$('.fmrow', t).forEach(r => { const c = r.dataset.s, v = val[c].status; $$('.fmseg button', r).forEach(b => b.classList.toggle('on', b.dataset.v === v));
-      const nd = v && !['good', 'na'].includes(v) && !openObsOf(fid, c).length; r.classList.toggle('need', nd); r.dataset.st = v || ''; if (v) done++; if (v && !['good', 'na'].includes(v)) bad++; if (nd) need++; });
+      const nd = v && !['good', 'na'].includes(v) && !openObsOf(fid, c).length; r.classList.toggle('need', nd); r.dataset.st = v || '';
+      const pv = prevOf(c)?.status, chg = !!(pv && v && pv !== v); r.classList.toggle('chg', chg); r.classList.toggle('quiet', !chg && ['good', 'na'].includes(v) && !openObsOf(fid, c).length); if (v) done++; if (v && !['good', 'na'].includes(v)) bad++; if (nd) need++; });
     $('#rProg', t).innerHTML = `<span><b>${done}</b> / ${D.sys.length} بنداً</span><span class="pb"><i style="width:${Math.round(done / D.sys.length * 100)}%"></i></span><span>${bad} غير سليم</span>${need ? `<span class="bad">${need} بلا ملاحظة</span>` : ''}`;
   };
   paint();
+  $('#rOnly', t).checked = t.classList.contains('fmonly-on'); $('#rOnly', t).onchange = e => t.classList.toggle('fmonly-on', e.target.checked);
   if (!ro) $$('.fmrow', t).forEach(r => { const c = r.dataset.s;
     $$('.fmseg button', r).forEach(b => b.onclick = () => { val[c].status = b.dataset.v; paint(); });
     $('.fmnote', r).oninput = e => { val[c].note = e.target.value; };

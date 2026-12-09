@@ -2269,3 +2269,35 @@ body.kb .ihint{display:none}
   .fb-map tbody .fh{grid-column:1/-1}.fb-map .k-rk{grid-column:span 2;justify-self:start}.fb-map .k-rd{grid-column:span 3;justify-self:center}.fb-map .fb-fr{grid-column:span 2;justify-self:end;margin:0}
   .fb-map .k-g{flex:none}
 }
+
+/* ===== update160: المتابعة (2) — رفع ملف التحديث، والتزام المنشآت، وتحسين الجولة ===== */
+.im-opt{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0;padding:10px 12px;background:var(--sky2);border-radius:10px;font-size:13px}
+.im-l{display:flex;flex-direction:column;gap:8px;max-height:58vh;overflow:auto;margin-bottom:10px}
+.im-f{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
+.im-f.off{opacity:.75}
+.im-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.im-h>div{flex:1;min-width:180px}.im-h small{display:block;color:var(--muted);font-size:12px}
+.im-h select{max-width:260px}
+.im-b{margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.im-ch{display:flex;flex-wrap:wrap;gap:6px}.im-ch span{background:var(--surface2);border-radius:8px;padding:3px 8px}
+.im-ch .up{background:var(--sagebg);color:var(--sage)}.im-ch .dn{background:var(--redbg);color:var(--red)}
+.im-a{display:flex;flex-direction:column;gap:2px;border-inline-start:3px solid var(--blue);padding-inline-start:8px}
+.im-a.ok{border-color:var(--sage)}.im-a.warn{border-color:var(--gold)}.im-a span{color:var(--grey,#5E5E5E)}
+.fmcomp{margin-top:14px}.fmcomp-s{font-size:13px;color:var(--muted)}.fmcomp-s b{color:var(--navy);font-size:16px}
+.fmcomp-bar{height:6px;border-radius:6px;background:var(--surface2);overflow:hidden;margin:8px 0 10px}.fmcomp-bar i{display:block;height:100%;background:var(--sage);border-radius:6px}
+.fmcomp-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;margin-bottom:8px}
+.fmcomp-r{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 12px;border-inline-start:4px solid #DCE3EA}
+.fmcomp-r a{color:inherit;text-decoration:none;min-width:0}.fmcomp-r a small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmcomp-r.ok{border-inline-start-color:var(--sage)}.fmcomp-r.late{border-inline-start-color:var(--red)}.fmcomp-r.dr{border-inline-start-color:var(--gold)}
+.fmcomp-st{font-size:12px;font-weight:700;border-radius:20px;padding:2px 10px;justify-self:end}
+.fmcomp-st.ok{background:var(--sagebg);color:var(--sage)}.fmcomp-st.late{background:var(--redbg);color:var(--red)}.fmcomp-st.dr{background:var(--goldbg);color:var(--gold)}.fmcomp-st.wait{background:var(--surface2);color:var(--muted)}
+.fmcomp-r .btn{justify-self:end}
+.fmdue{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:1px 9px;background:var(--sky2);color:var(--skytx)}.fmdue.late{background:var(--redbg);color:var(--red)}
+.fmonly{font-size:13px;white-space:nowrap}
+.fmrow.chg{border-inline-start-color:var(--info)!important;box-shadow:inset 0 0 0 1px var(--infobg)}
+.fmrow.chg .fmrow-n b::after{content:'تغيّر';font-size:11px;font-weight:700;color:var(--info);background:var(--infobg);border-radius:10px;padding:0 7px;margin-inline-start:6px}
+.fmonly-on .fmrow.quiet{display:none}.fmonly-on .fmgsec:not(:has(.fmrow:not(.quiet))){display:none}
+@media(max-width:900px){
+  .fmround-h{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin:0}
+  .fmround-h>div{flex-basis:100%}.fmround-h .btn{flex:1}
+  .fmcomp-l{grid-template-columns:1fr}
+}
