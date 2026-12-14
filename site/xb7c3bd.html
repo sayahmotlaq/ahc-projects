@@ -100,7 +100,7 @@ textarea{width:100%;min-height:80px;border:1px solid var(--ln);border-radius:11p
 .ov.on .sht{transform:none}
 .sht h3{margin:6px 0 4px;font-size:15px;color:var(--n)}.sht .mini{margin:0 0 10px}
 .grab{width:40px;height:5px;border-radius:5px;background:var(--ln);margin:0 auto 6px}
-.done{width:100%;margin-top:12px;padding:12px;border-radius:12px;background:var(--n);color:#fff;font-weight:800}
+.sdone{width:100%;margin-top:12px;padding:12px;border-radius:12px;background:var(--n);color:#fff;font-weight:800}
 .sht .again{margin-top:4px}
 @media (max-height:620px){.scr{gap:6px}.qc{min-height:78px}.pills button{padding:7px 4px}.ch2 button{height:30px;font-size:14px}.qt{font-size:15px}.crs{gap:5px}}
 </style>
@@ -109,7 +109,7 @@ textarea{width:100%;min-height:80px;border:1px solid var(--ln);border-radius:11p
 <div id="app"></div>
 <div class="toast" id="toast"></div>
 <script>
-const ENC = {"s": "FoTi2sqxzq4fPA9HMTr8wQ==", "i": "qNusiQquhBWeythS", "c": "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", "n": 310000};
+const ENC = {"s": "/cSoXKzCDmgVL/4CewXLEg==", "i": "FzU6hfSDq1mg3FUM", "c": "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", "n": 310000};
 const CRIT = [
   {k:'idea', n:'الفكرة', m:6, d:'وضوحها ومنطقها من التحليل إلى الكتلة'},
   {k:'func', n:'الوظيفة والحركة', m:9, d:'فصل المسارات، العلاقات، البرنامج'},
@@ -182,8 +182,9 @@ const TIPS = [
  {t:'مشروعك قوي. وثقه جيداً في ملف أعمالك، فمشاريع المنشآت الصحية مطلوبة في السوق.',g:['strong']},
  {t:'دافع عن قراراتك بالأرقام: المساحة، المسافة، عدد المواقف. الرقم يقنع أكثر من الوصف.',g:[]}];
 
-const LS = 'jx_v1', $ = s => document.querySelector(s);
-let S = load(), DATA = null, view = {g:'A', i:null, q:'', fq:[], ft:[]}, tick = null;
+const LS = 'jx_v2', LK = 'jx_v1_k', $ = s => document.querySelector(s);
+const nz = t => String(t).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
+let S = load(), DATA = null, view = {g:'A', i:null, q:'', f:'all'}, tick = null;
 function load(){ try { return JSON.parse(localStorage.getItem(LS)) || {r:{}, recentQ:[], recentT:[]}; } catch(e){ return {r:{}, recentQ:[], recentT:[]}; } }
 function save(){ try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e){} }
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),1600); }
@@ -206,7 +207,7 @@ function lockView(msg){
   <input id="code" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="الرمز"><div class="err">${msg||''}</div>
   <button id="go">فتح</button></div></div>`;
   const go = async () => { const c=$('#code').value.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s/g,''); if(!c) return; $('#go').textContent='…';
-    try { DATA = await unlock(c); try{localStorage.setItem(LS+'_k', c);}catch(e){} home(); } catch(e){ lockView('الرمز غير صحيح'); } };
+    try { DATA = await unlock(c); try{localStorage.setItem(LK, c);}catch(e){} home(); } catch(e){ lockView('الرمز غير صحيح'); } };
   $('#go').onclick = go; $('#code').onkeydown = e => { if(e.key==='Enter') go(); }; $('#code').focus();
 }
 
@@ -235,12 +236,15 @@ function home(){
    <div class="sum"><div><b>${dn.length}/${all.length}</b><span>تم تقييمهم</span></div><div><b>${avg}</b><span>المتوسط من 30</span></div><div><b>${all.length-dn.length}</b><span>باقٍ</span></div></div>
    <div class="tabs"><button data-g="A" class="${view.g==='A'?'on':''}">المجموعة A · ${DATA.A.length}</button><button data-g="B" class="${view.g==='B'?'on':''}">المجموعة B · ${DATA.B.length}</button></div>
    <div class="prog"><i style="width:${doneN/L.length*100}%"></i></div><div class="mini" style="margin-bottom:10px">${doneN} من ${L.length} في هذه المجموعة</div>
-   <input class="srch" id="q" placeholder="ابحث بالاسم…" value="${esc(view.q)}">
-   <div class="lst">${L.map((n,i)=>{ if(q && !n.includes(q)) return ''; const r=rec(view.g,i), c=complete(r), any=Object.keys(r.s).length;
-     return `<div class="st ${c?'done':''}" data-i="${i}"><div class="no">${c?'✓':i+1}</div><div class="nm">${esc(n)}</div><div class="sc">${any? total(r) : '—'}</div></div>`; }).join('')}</div>
+   <input class="srch" id="q" placeholder="ابحث باسم الطالب (في المجموعتين)…" value="${esc(view.q)}">
+   <div class="tabs fl">${[['all','الكل'],['left','لم يُقيَّم'],['done','تم']].map(([k,n])=>`<button data-f="${k}" class="${view.f===k?'on':''}">${n}</button>`).join('')}</div>
+   <div class="lst">${(q? ['A','B'] : [view.g]).flatMap(g=>DATA[g].map((n,i)=>({g,n,i}))).map(({g,n,i})=>{ if(q && !nz(n).includes(nz(q))) return '';
+     const r=rec(g,i), c=complete(r), any=Object.keys(r.s).length; if(view.f==='left'&&c || view.f==='done'&&!c) return '';
+     return `<div class="st ${c?'done':''}" data-g="${g}" data-i="${i}"><div class="no">${c?'✓':i+1}</div><div class="nm">${esc(n)}${q?` <span class="mini">· ${g}</span>`:''}</div><div class="sc">${any? total(r) : '—'}</div></div>`; }).join('') || '<div class="st"><div class="nm mini">لا يوجد</div></div>'}</div>
   </div>`;
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{view.g=b.dataset.g; home();});
-  document.querySelectorAll('.st').forEach(e=>e.onclick=()=>student(+e.dataset.i));
+  document.querySelectorAll('.st[data-i]').forEach(e=>e.onclick=()=>{ view.g=e.dataset.g; view.q=''; student(+e.dataset.i); });
+  document.querySelectorAll('.fl button').forEach(b=>b.onclick=()=>{view.f=b.dataset.f; home();});
   $('#q').oninput = e => { view.q = e.target.value; const p=e.target.selectionStart; home(); const n=$('#q'); n.focus(); n.setSelectionRange(p,p); };
   $('#exp').onclick = exportCSV;
 }
@@ -254,11 +258,11 @@ function student(i){
   const crit = CRIT.map(c=>`<div class="cr2"><div class="lb">${SHORT[c.k]} <span>/${c.m}</span></div><div class="ch2" style="--cols:${c.m+1}">${
      Array.from({length:c.m+1},(_,v)=>`<button data-c="${c.k}" data-v="${v}" class="${r.s[c.k]===v?'on':''}">${v}</button>`).join('')}</div></div>`).join('');
   $('#app').innerHTML = `<div class="scr">
-   <div class="sh"><button class="bk" id="back">→</button><div class="nm2"><small>${g} · ${i+1}/${L.length}</small><b>${esc(L[i])}</b></div><span class="tmr" id="tmr">0:00</span><div class="tt" id="tot"></div></div>
+   <div class="sh"><button class="bk" id="back">→</button><div class="nm2"><small>المجموعة ${g} · رقم ${i+1} في الكشف</small><b>${esc(L[i])}</b></div><span class="tmr" id="tmr">0:00</span><div class="tt" id="tot"></div></div>
    <div class="qc"><div class="qh"><span class="k" id="qk"></span><span class="mini" id="qn"></span><span class="sp"></span><button class="ck2" id="qa">✓ سألته</button><button class="nx" id="qx">سؤال آخر ↻</button></div><div class="qt" id="qt"></div></div>
    <div class="pills"><button id="ptag">وصف المشروع<i id="tagn"></i></button><button id="ptip">💡 نصيحة</button><button id="pnote">✎ ملاحظة<i id="noten"></i></button></div>
    <div class="crs">${crit}</div>
-   <div class="nv"><button id="prev" ${i===0?'disabled':''}>السابق</button><button class="p" id="next">${i===L.length-1?'إنهاء المجموعة':'التالي ←'}</button></div>
+   <div class="nv"><button class="p" id="next">تم — العودة للقائمة</button></div>
   </div>
   <div class="ov" id="ov"><div class="sht" id="sht"></div></div>`;
   const tot = () => { const t=total(r), c=complete(r); $('#tot').innerHTML=`<b>${t}</b><span>/30</span>`; $('#tot').classList.toggle('ok',c); };
@@ -272,15 +276,14 @@ function student(i){
     b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on', r.s[c]===+x.dataset.v)); tot(); });
   const ov=$('#ov'), sh=$('#sht'); const close=()=>{ ov.classList.remove('on'); badges(); };
   ov.onclick = e => { if(e.target===ov) close(); };
-  const open = html => { sh.innerHTML = `<div class="grab"></div>${html}<button class="done" id="sx">تم</button>`; ov.classList.add('on'); $('#sx').onclick=close; };
+  const open = html => { sh.innerHTML = `<div class="grab"></div>${html}<button class="sdone" id="sx">تم</button>`; ov.classList.add('on'); $('#sx').onclick=close; };
   $('#ptag').onclick = () => { open(`<h3>وصف سريع للمشروع</h3><p class="mini">يغير الأسئلة والنصائح لتناسب المشروع</p><div class="tags">${TAGS.map(([k,n])=>`<button data-t="${k}" class="${r.tags.includes(k)?'on':''}">${n}</button>`).join('')}</div>`);
     sh.querySelectorAll('.tags button').forEach(b=>b.onclick=()=>{ const k=b.dataset.t; r.tags = r.tags.includes(k)? r.tags.filter(x=>x!==k) : [...r.tags,k]; b.classList.toggle('on'); newQ(r); newT(r); r.qi=0; save(); drawQ(); }); };
   const tipHtml = () => r.tp.map(ix=>`<div class="tip">${TIPS[ix].t}</div>`).join('');
   $('#ptip').onclick = () => { open(`<h3>نصيحة تعطيها له</h3><div id="tps">${tipHtml()}</div><button class="again" id="rt">غيرها ↻</button>`); $('#rt').onclick=()=>{ newT(r); $('#tps').innerHTML=tipHtml(); }; };
   $('#pnote').onclick = () => { open(`<h3>ملاحظتك</h3><textarea id="note" placeholder="تظهر في ملف التصدير…">${esc(r.note)}</textarea>`); const n=$('#note'); n.oninput=e=>{ r.note=e.target.value; save(); }; setTimeout(()=>n.focus(),250); };
   $('#back').onclick = home;
-  $('#prev').onclick = () => i>0 && student(i-1);
-  $('#next').onclick = () => { if(!complete(r) && !confirm('لم تكتمل درجات هذا الطالب. تنتقل؟')) return; if(i<L.length-1) student(i+1); else { toast('انتهت المجموعة '+g); home(); } };
+  $('#next').onclick = () => { if(!complete(r) && !confirm('لم تكتمل درجات هذا الطالب. ترجع للقائمة؟')) return; toast(complete(r)? 'حُفظ: '+total(r)+' من 30' : 'حُفظ'); home(); };
   clearInterval(tick); const tm=$('#tmr');
   const upd = () => { const s=Math.floor((Date.now()-r.t0)/1000); tm.textContent = Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); tm.classList.toggle('warn', s>=600); };
   upd(); tick=setInterval(upd,1000);
@@ -299,7 +302,7 @@ function exportCSV(){
   const a=document.createElement('a'); a.href=URL.createObjectURL(f); a.download=f.name; a.click(); toast('تم تنزيل الملف');
 }
 
-(async()=>{ let k=null; try{ k=localStorage.getItem(LS+'_k'); }catch(e){}
+(async()=>{ let k=null; try{ k=localStorage.getItem(LK); }catch(e){}
   if(k){ try{ DATA = await unlock(k); return home(); }catch(e){} } lockView(); })();
 </script>
 </body>
