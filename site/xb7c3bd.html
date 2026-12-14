@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>تقييم</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#123B5C">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--n:#123B5C;--n2:#1E5482;--g:#C9A227;--bg:#F3F5F8;--card:#fff;--tx:#1B2733;--mu:#6B7785;--ln:#E3E8EE;--ok:#1F8A5B;--hi:#FFF7DD}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Tajawal,system-ui,sans-serif;font-size:15px}
+button{font-family:inherit;font-size:inherit;border:0;cursor:pointer}
+.top{position:sticky;top:0;z-index:5;background:var(--n);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+.top h1{font-size:16px;margin:0;font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .b{background:rgba(255,255,255,.14);color:#fff;border-radius:10px;padding:7px 11px;font-weight:700;font-size:13px}
+.wrap{max-width:640px;margin:0 auto;padding:12px 12px 120px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:14px;color:var(--n);display:flex;align-items:center;gap:8px}
+.card h3 .sp{flex:1}
+.mini{font-size:12px;color:var(--mu)}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:1;padding:10px;border-radius:11px;background:#fff;border:1px solid var(--ln);font-weight:800;color:var(--mu)}
+.tabs button.on{background:var(--n);color:#fff;border-color:var(--n)}
+.prog{height:6px;background:var(--ln);border-radius:9px;overflow:hidden;margin:6px 0 2px}.prog i{display:block;height:100%;background:var(--g)}
+.srch{width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--ln);font-family:inherit;font-size:15px;margin-bottom:10px;background:#fff}
+.st{display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--ln);background:#fff}
+.lst{border:1px solid var(--ln);border-radius:14px;overflow:hidden}
+.st:last-child{border-bottom:0}
+.st .no{width:28px;height:28px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:12px;color:var(--mu);font-weight:700;flex:none}
+.st .nm{flex:1;font-weight:600}
+.st .sc{font-weight:800;color:var(--n);min-width:44px;text-align:center;border-radius:9px;padding:4px 6px}
+.st.done .no{background:var(--ok);color:#fff}.st.done .sc{background:#E6F4EC;color:var(--ok)}
+.hero{display:flex;align-items:center;gap:12px}
+.hero .tot{font-size:38px;font-weight:800;color:var(--n);line-height:1}.hero .tot small{font-size:15px;color:var(--mu);font-weight:700}
+.hero .who{flex:1}.hero .who b{display:block;font-size:17px}
+.tmr{font-variant-numeric:tabular-nums;font-weight:800;background:var(--bg);border-radius:10px;padding:6px 10px;color:var(--n)}
+.tmr.warn{background:#FDECEC;color:#B42318}
+.cr{margin-bottom:12px}.cr .h{display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px}.cr .h span{color:var(--mu);font-weight:500;font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-width:40px;height:40px;border-radius:10px;background:var(--bg);font-weight:800;color:var(--tx);padding:0 8px}
+.chips button.on{background:var(--n);color:#fff}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tags button{padding:8px 11px;border-radius:20px;background:var(--bg);font-size:13px;font-weight:600;color:var(--tx);border:1px solid transparent}
+.tags button.on{background:var(--hi);border-color:var(--g);color:#7A5B00}
+.q{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed var(--ln);align-items:flex-start}
+.q:last-child{border-bottom:0}
+.q .k{flex:none;font-size:11px;font-weight:800;color:#fff;background:var(--n2);border-radius:7px;padding:3px 7px;margin-top:2px}
+.q .t{flex:1;line-height:1.6}
+.q .ck{flex:none;width:30px;height:30px;border-radius:9px;background:var(--bg);color:var(--mu);font-weight:800}
+.q.as .t{color:var(--mu);text-decoration:line-through}.q.as .ck{background:var(--ok);color:#fff}
+.tip{background:var(--hi);border-radius:11px;padding:10px 12px;line-height:1.65;margin-bottom:8px}
+.again{background:var(--bg);color:var(--n);font-weight:800;border-radius:9px;padding:6px 10px;font-size:12px}
+textarea{width:100%;min-height:80px;border:1px solid var(--ln);border-radius:11px;padding:10px;font-family:inherit;font-size:15px;resize:vertical}
+.nav{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid var(--ln);padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:8px;z-index:6}
+.nav button{flex:1;padding:13px;border-radius:12px;font-weight:800;background:var(--bg);color:var(--n)}
+.nav button.p{background:var(--n);color:#fff;flex:1.4}
+.lock{min-height:100vh;display:grid;place-items:center;padding:24px}
+.lock .card{width:100%;max-width:360px;text-align:center;padding:26px 20px}
+.lock input{width:100%;font-size:24px;letter-spacing:6px;text-align:center;padding:12px;border:1px solid var(--ln);border-radius:12px;font-family:inherit;margin:14px 0}
+.lock button{width:100%;padding:13px;border-radius:12px;background:var(--n);color:#fff;font-weight:800}
+.err{color:#B42318;font-size:13px;min-height:18px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.btn2{padding:12px;border-radius:12px;background:#fff;border:1px solid var(--ln);font-weight:800;color:var(--n)}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.sum div{background:#fff;border:1px solid var(--ln);border-radius:12px;padding:10px;text-align:center}.sum b{display:block;font-size:20px;color:var(--n)}
+.sum span{font-size:11px;color:var(--mu)}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--tx);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+
+.scr{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 8px);max-width:560px;margin:0 auto}
+.sh{display:flex;align-items:center;gap:8px;background:var(--n);color:#fff;border-radius:14px;padding:8px 10px}
+.sh .bk{background:rgba(255,255,255,.15);color:#fff;width:34px;height:34px;border-radius:10px;font-weight:800;flex:none}
+.nm2{flex:1;min-width:0}.nm2 small{display:block;font-size:11px;opacity:.7}.nm2 b{display:block;font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh .tmr{background:rgba(255,255,255,.15);color:#fff;font-size:13px;padding:5px 8px}.sh .tmr.warn{background:#E5484D;color:#fff}
+.tt{background:#fff;color:var(--n);border-radius:10px;padding:3px 9px;text-align:center;line-height:1.1;min-width:50px}.tt b{font-size:22px;font-weight:800;display:block}.tt span{font-size:10px;color:var(--mu)}
+.tt.ok{background:#E6F4EC}.tt.ok b{color:var(--ok)}
+.qc{background:#fff;border:1px solid var(--ln);border-radius:14px;padding:9px 11px;flex:1 1 auto;min-height:96px;display:flex;flex-direction:column}
+.qh{display:flex;align-items:center;gap:6px}.qh .sp{flex:1}
+.qh .k{font-size:11px;font-weight:800;color:#fff;background:var(--n2);border-radius:7px;padding:3px 7px}
+.ck2,.nx{border-radius:9px;padding:6px 9px;font-size:12.5px;font-weight:800;background:var(--bg);color:var(--n)}
+.ck2.on{background:var(--ok);color:#fff}
+.qt{font-size:16px;line-height:1.55;font-weight:600;margin-top:6px;flex:1;display:flex;align-items:center}.qt.as{color:var(--mu);text-decoration:line-through}
+.pills{display:flex;gap:6px}.pills button{flex:1;background:#fff;border:1px solid var(--ln);border-radius:11px;padding:9px 4px;font-size:13px;font-weight:700;color:var(--n)}
+.pills i{font-style:normal;color:var(--g);font-weight:800}
+.crs{background:#fff;border:1px solid var(--ln);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:7px}
+.cr2 .lb{font-size:12.5px;font-weight:700;margin-bottom:3px}.cr2 .lb span{color:var(--mu);font-weight:500}
+.ch2{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:4px}
+.ch2 button{height:36px;border-radius:9px;background:var(--bg);font-weight:800;font-size:15px;color:var(--tx);padding:0}
+.ch2 button.on{background:var(--n);color:#fff}
+.nv{display:flex;gap:8px}.nv button{flex:1;padding:12px;border-radius:12px;font-weight:800;background:#fff;border:1px solid var(--ln);color:var(--n)}
+.nv button.p{background:var(--n);color:#fff;border-color:var(--n);flex:1.6}.nv button:disabled{opacity:.4}
+.ov{position:fixed;inset:0;background:rgba(10,20,30,.35);display:flex;align-items:flex-end;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+.ov.on{opacity:1;pointer-events:auto}
+.sht{background:#fff;width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;padding:8px 14px calc(env(safe-area-inset-bottom) + 14px);transform:translateY(100%);transition:transform .22s;max-height:80vh;overflow:auto}
+.ov.on .sht{transform:none}
+.sht h3{margin:6px 0 4px;font-size:15px;color:var(--n)}.sht .mini{margin:0 0 10px}
+.grab{width:40px;height:5px;border-radius:5px;background:var(--ln);margin:0 auto 6px}
+.done{width:100%;margin-top:12px;padding:12px;border-radius:12px;background:var(--n);color:#fff;font-weight:800}
+.sht .again{margin-top:4px}
+@media (max-height:620px){.scr{gap:6px}.qc{min-height:78px}.pills button{padding:7px 4px}.ch2 button{height:30px;font-size:14px}.qt{font-size:15px}.crs{gap:5px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+const ENC = {"s": "hK/sa1dUF9DKeZ8vu7zlOg==", "i": "BiKVFp6btp6ZaUPC", "c": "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", "n": 310000};
+const CRIT = [
+  {k:'idea', n:'الفكرة', m:6, d:'وضوحها ومنطقها من التحليل إلى الكتلة'},
+  {k:'func', n:'الوظيفة والحركة', m:9, d:'فصل المسارات، العلاقات، البرنامج'},
+  {k:'site', n:'الموقع', m:5, d:'المداخل، المواقف، التوجيه والمناخ'},
+  {k:'mass', n:'الكتلة والإنشاء', m:5, d:'الكتل والفراغات، الشبكة، الاستدامة'},
+  {k:'pres', n:'الإخراج', m:5, d:'اللوحات والعرض الشفهي'}];
+const TAGS = [
+  ['one','دور واحد'],['two','دوران أو أكثر'],['court','فيه فناء أو فراغ داخلي'],['park','المواقف ناقصة أو غير واضحة'],
+  ['serv','مدخل الخدمة أو النفايات غير واضح'],['flow','الحركة متداخلة'],['corr','ممرات طويلة'],['eye','لم يحل فحص النظر'],
+  ['sust','الاستدامة ضعيفة'],['form','الكتلة قوية شكلياً'],['pres','الإخراج ضعيف'],['strong','مشروع قوي']];
+// k: الفئة، t: النص، g: الإشارات التي ترفع أولويته
+const QS = [
+ {k:'الحركة',t:'أرني مسار المريض من الباب إلى العيادة ثم المختبر ثم الخروج.',g:['flow','corr']},
+ {k:'الحركة',t:'أرني مسار النفايات من غرفة المواد المتسخة إلى خارج المبنى. هل يمر على المرضى؟',g:['serv','flow']},
+ {k:'الحركة',t:'كيف يدخل الموظفون؟ هل لهم مدخل ومسار منفصل عن المرضى؟',g:['flow','serv']},
+ {k:'الحركة',t:'لو جاءت حالة إسعافية، من أين تدخل وأين تذهب؟',g:['flow','serv']},
+ {k:'الحركة',t:'كيف فصلت بين انتظار الرجال والنساء مع بقاء الاستقبال واحداً؟',g:['flow']},
+ {k:'الحركة',t:'أطول مسافة يمشيها المريض من الانتظار إلى أبعد عيادة كم تقريباً؟ وكيف يعرف طريقه؟',g:['corr']},
+ {k:'الحركة',t:'كيف وصلت بين الدورين؟ أين المصعد، وهل يكفي مصعد واحد للمرضى والخدمة؟',g:['two']},
+ {k:'الحركة',t:'لماذا وضعت هذه الأقسام في الدور الأول؟ ماذا يصعد المريض له؟',g:['two']},
+ {k:'العيادات',t:'كيف حليت مسافة فحص النظر في عيادة العيون؟ مرآة أم لوحة رقمية أم ممر؟',g:['eye']},
+ {k:'العيادات',t:'الموجات الصوتية تحتاج دورة مياه ملاصقة. أين هي في تصميمك؟',g:[]},
+ {k:'العيادات',t:'العيادة النفسية: لماذا اخترت موقعها؟ وهل فيها مخرج ثانٍ للطبيب؟',g:[]},
+ {k:'العيادات',t:'عيادة الأسنان تحتاج ضاغط هواء وشفط. أين غرفتها الفنية؟',g:[]},
+ {k:'العيادات',t:'أين العلامات الحيوية؟ ولماذا قبل العيادات وليس داخلها؟',g:['flow']},
+ {k:'العيادات',t:'سحب الدم والمختبر: كيف تنتقل العينات؟ هل بينهما فتحة تمرير؟',g:['flow']},
+ {k:'العيادات',t:'غرفة التعقيم: من أين يدخل المتسخ ومن أين يخرج النظيف؟',g:['flow']},
+ {k:'العيادات',t:'لو احتاج المركز صيدلية أو تطعيمات، أين تضعها في تصميمك؟',g:['strong']},
+ {k:'العيادات',t:'منطقة لعب الأطفال: هل تراها الأم من مكان انتظارها؟',g:[]},
+ {k:'الموقع',t:'أين المدخل الرئيسي ومدخل الخدمة، ولماذا على هذا الشارع؟',g:['serv','park']},
+ {k:'الموقع',t:'كم موقفاً وفرت؟ وكم مساحتها مع الممرات؟',g:['park','one']},
+ {k:'الموقع',t:'الممرات الشرقية والغربية عرضها 6 م للمشاة. كيف استفدت منها؟',g:['park']},
+ {k:'الموقع',t:'لو صممت دوراً واحداً بمساحة 1,100 م² تقريباً، كيف وسعت الأرض المواقف والارتدادات؟',g:['one','park']},
+ {k:'الموقع',t:'كيف وجهت الواجهات للشمس في الرياض؟ أي واجهة تحتاج تظليلاً أكثر؟',g:['sust']},
+ {k:'الموقع',t:'أين مواقف ذوي الإعاقة؟ وكم يبعد أقربها عن المدخل؟',g:['park']},
+ {k:'الموقع',t:'على أي مساحة صممت: 1,500 أم 1,094؟ ولماذا؟',g:[]},
+ {k:'الكتلة',t:'ما علاقة الكتلة بالفكرة؟ لو حذفنا هذا التشكيل، ماذا يخسر المشروع؟',g:['form']},
+ {k:'الكتلة',t:'ما الشبكة الإنشائية، وكم البحر؟ هل تتعارض مع العيادات؟',g:['form','two']},
+ {k:'الكتلة',t:'الفراغ الداخلي أو الفناء: ماذا يخدم وظيفياً، لا جمالياً فقط؟',g:['court']},
+ {k:'الكتلة',t:'كيف تصل الإضاءة الطبيعية إلى العيادات الداخلية؟',g:['corr','court']},
+ {k:'الكتلة',t:'لو توسع المركز مستقبلاً، أين يتمدد؟',g:['strong']},
+ {k:'الاستدامة',t:'اذكر ثلاثة قرارات في تصميمك خففت استهلاك الطاقة.',g:['sust']},
+ {k:'الاستدامة',t:'الفناء في الرياض: كيف تمنع أن يصير فرناً صيفاً؟',g:['court','sust']},
+ {k:'الاستدامة',t:'أين المعدات الميكانيكية والمولد وغرفة الكهرباء؟',g:['strong','serv']},
+ {k:'المريض',t:'ما الشيء في تصميمك الذي يخدم الحالة النفسية للمريض؟',g:[]},
+ {k:'المريض',t:'كيف تحفظ خصوصية المريضة من الانتظار إلى عيادة النساء؟',g:['flow']},
+ {k:'المريض',t:'مريض على كرسي متحرك: امشِ بي معه من الموقف إلى دورة المياه.',g:['park']},
+ {k:'المسار',t:'ماذا تغير في تصميمك بين مراجعة منتصف الفصل والنهائي؟ ولماذا؟',g:[]},
+ {k:'المسار',t:'ما أكثر ملاحظة من المحكمين السابقين غيرت تصميمك؟',g:[]},
+ {k:'المسار',t:'لو كان عندك أسبوع إضافي، ماذا تعدل أولاً؟',g:['pres','strong']},
+ {k:'العرض',t:'أرني القطاع الذي يشرح فكرتك أكثر من غيره.',g:['pres','court']},
+ {k:'العرض',t:'لخص فكرتك في جملة واحدة.',g:['pres','form']}];
+const TIPS = [
+ {t:'ارسم دائماً مخطط حركة بالألوان: المرضى، الموظفون، النظيف، المتسخ. نصف أخطاء المراكز الصحية تنكشف منه.',g:['flow','serv']},
+ {t:'في المراكز الصحية الفعلية، غرفة النفايات النهائية لها باب خارجي لسيارة الجمع، ولا تمر النفايات أبداً من مدخل المرضى.',g:['serv']},
+ {t:'الممر الطويل يتعب المريض. جرب تجميع العيادات حول انتظار فرعي صغير بدل صف عيادات على ممر واحد.',g:['corr']},
+ {t:'فحص النظر معياره 6 م. في الغرف الصغيرة يحلونه بمرآة على 3 م أو بلوحة رقمية معايرة.',g:['eye']},
+ {t:'المواقف تأكل الأرض. احسبها من البداية (25 إلى 30 م² للسيارة مع الممر) قبل أن ترسم الكتلة.',g:['park','one']},
+ {t:'الفناء في مناخنا ينجح إذا كان ضيقاً ومظللاً وفيه نباتات. الفناء الواسع المكشوف يصير فرناً.',g:['court','sust']},
+ {t:'الكتلة القوية تحتاج تبريراً وظيفياً. كل حركة في الشكل اسأل نفسك: ماذا تخدم داخل المبنى؟',g:['form']},
+ {t:'اللوحة الأولى تبيع المشروع: فكرة واضحة في رسم واحد، ثم المسقط، ثم التفاصيل.',g:['pres']},
+ {t:'اكتب على المسقط أسماء الفراغات ومساحاتها. المحكم لا يحب أن يخمن.',g:['pres']},
+ {t:'الاستدامة ليست ألواحاً شمسية فقط: التوجيه والتظليل وحجم الفتحات أرخص وأكثر أثراً.',g:['sust']},
+ {t:'زر مركزاً صحياً فعلياً واجلس في الانتظار نصف ساعة. سترى مشاكل الحركة بعينك.',g:[]},
+ {t:'فكر في الموظف مثل المريض: مدخله واستراحته ومسار وصوله للعيادة.',g:['flow']},
+ {t:'الإضاءة الطبيعية في الانتظار والعيادات تفرق مع المريض أكثر من أي تشطيب.',g:['corr','court']},
+ {t:'ضع الأقسام الأكثر زيارة (العيادات العامة، المختبر) في الدور الأرضي، والإدارة في الأعلى.',g:['two']},
+ {t:'الصيدلية والتطعيمات من أكثر الأقسام ازدحاماً في أي مركز رعاية أولية. لو أضفتها كان مشروعك أقرب للواقع.',g:['strong']},
+ {t:'اربط الشبكة الإنشائية بوحدة العيادة من البداية، فتأتي الأعمدة في الجدران لا في وسط الغرف.',g:['form','two']},
+ {t:'مشروعك قوي. وثقه جيداً في ملف أعمالك، فمشاريع المنشآت الصحية مطلوبة في السوق.',g:['strong']},
+ {t:'دافع عن قراراتك بالأرقام: المساحة، المسافة، عدد المواقف. الرقم يقنع أكثر من الوصف.',g:[]}];
+
+const LS = 'jx_v1', $ = s => document.querySelector(s);
+let S = load(), DATA = null, view = {g:'A', i:null, q:'', fq:[], ft:[]}, tick = null;
+function load(){ try { return JSON.parse(localStorage.getItem(LS)) || {r:{}, recentQ:[], recentT:[]}; } catch(e){ return {r:{}, recentQ:[], recentT:[]}; } }
+function save(){ try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e){} }
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),1600); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const id = (g,i) => g + (i+1);
+const rec = (g,i) => (S.r[id(g,i)] ||= {s:{}, tags:[], note:'', asked:[], t0:null, q:null, tp:null});
+const total = r => CRIT.reduce((a,c)=> a + (r.s[c.k] ?? 0), 0);
+const complete = r => CRIT.every(c => r.s[c.k] != null);
+
+// ===== فك التشفير =====
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function unlock(code){
+  const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(ENC.s), iterations:ENC.n, hash:'SHA-256'}, km, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(ENC.i)}, key, b64(ENC.c));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function lockView(msg){
+  $('#app').innerHTML = `<div class="lock"><div class="card"><div style="font-size:30px">🔒</div><b style="font-size:17px">صفحة خاصة</b>
+  <input id="code" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="الرمز"><div class="err">${msg||''}</div>
+  <button id="go">فتح</button></div></div>`;
+  const go = async () => { const c=$('#code').value.trim(); if(!c) return; $('#go').textContent='…';
+    try { DATA = await unlock(c); try{localStorage.setItem(LS+'_k', c);}catch(e){} home(); } catch(e){ lockView('الرمز غير صحيح'); } };
+  $('#go').onclick = go; $('#code').onkeydown = e => { if(e.key==='Enter') go(); }; $('#code').focus();
+}
+
+// ===== الاختيار العشوائي الموزون =====
+function pick(pool, n, tags, recent, exclude=[]){
+  const items = pool.map((x,ix)=>({ix, w:(1 + 3*x.g.filter(g=>tags.includes(g)).length) * (recent.includes(ix)?0.25:1)})).filter(o=>!exclude.includes(o.ix));
+  const out=[]; const cats={};
+  while(out.length<n && items.length){
+    const tw = items.reduce((a,o)=>a+o.w*(cats[pool[o.ix].k]?0.35:1),0); let r=Math.random()*tw, j=0;
+    for(;j<items.length;j++){ r -= items[j].w*(cats[pool[items[j].ix].k]?0.35:1); if(r<=0) break; }
+    const o = items.splice(Math.min(j,items.length-1),1)[0]; out.push(o.ix); if(pool[o.ix].k) cats[pool[o.ix].k]=1;
+  }
+  return out;
+}
+function newQ(r){ r.q = pick(QS, 3, r.tags, S.recentQ, r.asked); S.recentQ = [...r.q, ...S.recentQ].slice(0,9); save(); }
+function newT(r){ r.tp = pick(TIPS, 2, r.tags, S.recentT); S.recentT = [...r.tp, ...S.recentT].slice(0,6); save(); }
+
+// ===== الشاشة الرئيسية =====
+function home(){
+  clearInterval(tick); view.i=null; window.scrollTo(0,0);
+  const L = DATA[view.g], doneN = L.filter((_,i)=>complete(rec(view.g,i))).length;
+  const all = ['A','B'].flatMap(g=>DATA[g].map((_,i)=>rec(g,i))), dn = all.filter(complete), avg = dn.length? (dn.reduce((a,r)=>a+total(r),0)/dn.length).toFixed(1):'—';
+  const q = view.q.trim();
+  $('#app').innerHTML = `<div class="top"><h1>لجنة التحكيم · المركز الصحي النموذجي</h1><button class="b" id="exp">تصدير</button></div>
+  <div class="wrap">
+   <div class="sum"><div><b>${dn.length}/${all.length}</b><span>تم تقييمهم</span></div><div><b>${avg}</b><span>المتوسط من 30</span></div><div><b>${all.length-dn.length}</b><span>باقٍ</span></div></div>
+   <div class="tabs"><button data-g="A" class="${view.g==='A'?'on':''}">المجموعة A · ${DATA.A.length}</button><button data-g="B" class="${view.g==='B'?'on':''}">المجموعة B · ${DATA.B.length}</button></div>
+   <div class="prog"><i style="width:${doneN/L.length*100}%"></i></div><div class="mini" style="margin-bottom:10px">${doneN} من ${L.length} في هذه المجموعة</div>
+   <input class="srch" id="q" placeholder="ابحث بالاسم…" value="${esc(view.q)}">
+   <div class="lst">${L.map((n,i)=>{ if(q && !n.includes(q)) return ''; const r=rec(view.g,i), c=complete(r), any=Object.keys(r.s).length;
+     return `<div class="st ${c?'done':''}" data-i="${i}"><div class="no">${c?'✓':i+1}</div><div class="nm">${esc(n)}</div><div class="sc">${any? total(r) : '—'}</div></div>`; }).join('')}</div>
+  </div>`;
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{view.g=b.dataset.g; home();});
+  document.querySelectorAll('.st').forEach(e=>e.onclick=()=>student(+e.dataset.i));
+  $('#q').oninput = e => { view.q = e.target.value; const p=e.target.selectionStart; home(); const n=$('#q'); n.focus(); n.setSelectionRange(p,p); };
+  $('#exp').onclick = exportCSV;
+}
+
+// ===== شاشة الطالب (شاشة واحدة بلا تمرير) =====
+const SHORT = {idea:'الفكرة', func:'الوظيفة والحركة', site:'الموقع', mass:'الكتلة والإنشاء', pres:'الإخراج'};
+function student(i){
+  view.i=i; const g=view.g, r=rec(g,i), L=DATA[g];
+  if(!r.q) newQ(r); if(!r.tp) newT(r); if(r.qi==null) r.qi=0;
+  if(!r.t0){ r.t0=Date.now(); save(); }
+  const crit = CRIT.map(c=>`<div class="cr2"><div class="lb">${SHORT[c.k]} <span>/${c.m}</span></div><div class="ch2" style="--cols:${c.m+1}">${
+     Array.from({length:c.m+1},(_,v)=>`<button data-c="${c.k}" data-v="${v}" class="${r.s[c.k]===v?'on':''}">${v}</button>`).join('')}</div></div>`).join('');
+  $('#app').innerHTML = `<div class="scr">
+   <div class="sh"><button class="bk" id="back">→</button><div class="nm2"><small>${g} · ${i+1}/${L.length}</small><b>${esc(L[i])}</b></div><span class="tmr" id="tmr">0:00</span><div class="tt" id="tot"></div></div>
+   <div class="qc"><div class="qh"><span class="k" id="qk"></span><span class="mini" id="qn"></span><span class="sp"></span><button class="ck2" id="qa">✓ سألته</button><button class="nx" id="qx">سؤال آخر ↻</button></div><div class="qt" id="qt"></div></div>
+   <div class="pills"><button id="ptag">وصف المشروع<i id="tagn"></i></button><button id="ptip">💡 نصيحة</button><button id="pnote">✎ ملاحظة<i id="noten"></i></button></div>
+   <div class="crs">${crit}</div>
+   <div class="nv"><button id="prev" ${i===0?'disabled':''}>السابق</button><button class="p" id="next">${i===L.length-1?'إنهاء المجموعة':'التالي ←'}</button></div>
+  </div>
+  <div class="ov" id="ov"><div class="sht" id="sht"></div></div>`;
+  const tot = () => { const t=total(r), c=complete(r); $('#tot').innerHTML=`<b>${t}</b><span>/30</span>`; $('#tot').classList.toggle('ok',c); };
+  const drawQ = () => { const ix=r.q[r.qi%r.q.length], as=r.asked.includes(ix); $('#qk').textContent=QS[ix].k; $('#qn').textContent=`${r.qi%r.q.length+1}/${r.q.length}`;
+    $('#qt').textContent=QS[ix].t; $('#qt').classList.toggle('as',as); $('#qa').classList.toggle('on',as); };
+  const badges = () => { $('#tagn').textContent = r.tags.length? ' '+r.tags.length : ''; $('#noten').textContent = r.note? ' •' : ''; };
+  tot(); drawQ(); badges();
+  $('#qa').onclick=()=>{ const ix=r.q[r.qi%r.q.length]; r.asked = r.asked.includes(ix)? r.asked.filter(x=>x!==ix) : [...r.asked, ix]; save(); drawQ(); };
+  $('#qx').onclick=()=>{ r.qi++; if(r.qi>=r.q.length){ newQ(r); r.qi=0; } save(); drawQ(); };
+  document.querySelectorAll('.ch2 button').forEach(b=>b.onclick=()=>{ const c=b.dataset.c, v=+b.dataset.v; if(r.s[c]===v) delete r.s[c]; else r.s[c]=v; save();
+    b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on', r.s[c]===+x.dataset.v)); tot(); });
+  const ov=$('#ov'), sh=$('#sht'); const close=()=>{ ov.classList.remove('on'); badges(); };
+  ov.onclick = e => { if(e.target===ov) close(); };
+  const open = html => { sh.innerHTML = `<div class="grab"></div>${html}<button class="done" id="sx">تم</button>`; ov.classList.add('on'); $('#sx').onclick=close; };
+  $('#ptag').onclick = () => { open(`<h3>وصف سريع للمشروع</h3><p class="mini">يغير الأسئلة والنصائح لتناسب المشروع</p><div class="tags">${TAGS.map(([k,n])=>`<button data-t="${k}" class="${r.tags.includes(k)?'on':''}">${n}</button>`).join('')}</div>`);
+    sh.querySelectorAll('.tags button').forEach(b=>b.onclick=()=>{ const k=b.dataset.t; r.tags = r.tags.includes(k)? r.tags.filter(x=>x!==k) : [...r.tags,k]; b.classList.toggle('on'); newQ(r); newT(r); r.qi=0; save(); drawQ(); }); };
+  const tipHtml = () => r.tp.map(ix=>`<div class="tip">${TIPS[ix].t}</div>`).join('');
+  $('#ptip').onclick = () => { open(`<h3>نصيحة تعطيها له</h3><div id="tps">${tipHtml()}</div><button class="again" id="rt">غيرها ↻</button>`); $('#rt').onclick=()=>{ newT(r); $('#tps').innerHTML=tipHtml(); }; };
+  $('#pnote').onclick = () => { open(`<h3>ملاحظتك</h3><textarea id="note" placeholder="تظهر في ملف التصدير…">${esc(r.note)}</textarea>`); const n=$('#note'); n.oninput=e=>{ r.note=e.target.value; save(); }; setTimeout(()=>n.focus(),250); };
+  $('#back').onclick = home;
+  $('#prev').onclick = () => i>0 && student(i-1);
+  $('#next').onclick = () => { if(!complete(r) && !confirm('لم تكتمل درجات هذا الطالب. تنتقل؟')) return; if(i<L.length-1) student(i+1); else { toast('انتهت المجموعة '+g); home(); } };
+  clearInterval(tick); const tm=$('#tmr');
+  const upd = () => { const s=Math.floor((Date.now()-r.t0)/1000); tm.textContent = Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); tm.classList.toggle('warn', s>=600); };
+  upd(); tick=setInterval(upd,1000);
+  tm.onclick = () => { if(confirm('تصفير المؤقت لهذا الطالب؟')){ r.t0=Date.now(); save(); upd(); } };
+  window.scrollTo(0,0);
+}
+
+// ===== التصدير =====
+function exportCSV(){
+  const head = ['المجموعة','#','الاسم',...CRIT.map(c=>`${c.n} (${c.m})`),'المجموع (30)','وصف المشروع','ملاحظة'];
+  const rows = ['A','B'].flatMap(g=>DATA[g].map((n,i)=>{ const r=rec(g,i), any=Object.keys(r.s).length;
+    return [g, i+1, n, ...CRIT.map(c=>r.s[c.k] ?? ''), any? total(r):'', r.tags.map(t=>TAGS.find(x=>x[0]===t)[1]).join('، '), r.note.replace(/\n/g,' ')]; }));
+  const csv = '﻿' + [head, ...rows].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const f = new File([csv], 'درجات-التحكيم-ARCH301.csv', {type:'text/csv'});
+  if (navigator.canShare && navigator.canShare({files:[f]})) { navigator.share({files:[f], title:'درجات التحكيم'}).catch(()=>{}); return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(f); a.download=f.name; a.click(); toast('تم تنزيل الملف');
+}
+
+(async()=>{ let k=null; try{ k=localStorage.getItem(LS+'_k'); }catch(e){}
+  if(k){ try{ DATA = await unlock(k); return home(); }catch(e){} } lockView(); })();
+</script>
+</body>
+</html>
