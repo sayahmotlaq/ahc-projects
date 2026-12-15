@@ -103,13 +103,21 @@ textarea{width:100%;min-height:80px;border:1px solid var(--ln);border-radius:11p
 .sdone{width:100%;margin-top:12px;padding:12px;border-radius:12px;background:var(--n);color:#fff;font-weight:800}
 .sht .again{margin-top:4px}
 @media (max-height:620px){.scr{gap:6px}.qc{min-height:78px}.pills button{padding:7px 4px}.ch2 button{height:30px;font-size:14px}.qt{font-size:15px}.crs{gap:5px}}
+.top .b+.b{margin-right:-4px}
+.avt{background:#fff;border:1px solid var(--ln);border-radius:14px;overflow:hidden}
+.avt table{width:100%;border-collapse:collapse;font-size:13px}
+.avt th{background:var(--n);color:#fff;font-weight:700;padding:7px 3px;font-size:11.5px;line-height:1.25}.avt th small{opacity:.7;font-weight:500}
+.avt td{border-bottom:1px solid var(--ln);padding:5px 3px;text-align:center}
+.avt td.an{text-align:right;font-weight:600;font-size:12.5px;line-height:1.35;padding-right:8px}
+.avt td.am{color:var(--mu);font-weight:700}.avt td.aa{font-weight:800;color:var(--n)}.avt td.af{font-weight:800;color:var(--ok);background:#F2FAF5}
+.ai{width:48px;height:36px;border:1px solid var(--ln);border-radius:9px;text-align:center;font-family:inherit;font-size:15px;font-weight:700;background:#FFFBEA}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
 <script>
-const ENC = {"s": "/cSoXKzCDmgVL/4CewXLEg==", "i": "FzU6hfSDq1mg3FUM", "c": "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", "n": 310000};
+const ENC = {"s": "Yw9BGI209/mGus5U60wB5w==", "i": "csVny9H+g60UjJ2P", "c": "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", "n": 310000};
 const CRIT = [
   {k:'idea', n:'الفكرة', m:6, d:'وضوحها ومنطقها من التحليل إلى الكتلة'},
   {k:'func', n:'الوظيفة والحركة', m:9, d:'فصل المسارات، العلاقات، البرنامج'},
@@ -231,7 +239,7 @@ function home(){
   const L = DATA[view.g], doneN = L.filter((_,i)=>complete(rec(view.g,i))).length;
   const all = ['A','B'].flatMap(g=>DATA[g].map((_,i)=>rec(g,i))), dn = all.filter(complete), avg = dn.length? (dn.reduce((a,r)=>a+total(r),0)/dn.length).toFixed(1):'—';
   const q = view.q.trim();
-  $('#app').innerHTML = `<div class="top"><h1>لجنة التحكيم · المركز الصحي النموذجي</h1><button class="b" id="exp">تصدير</button></div>
+  $('#app').innerHTML = `<div class="top"><h1>لجنة التحكيم · المركز الصحي النموذجي</h1><button class="b" id="avgb">متوسط المحكمين</button><button class="b" id="exp">تصدير</button></div>
   <div class="wrap">
    <div class="sum"><div><b>${dn.length}/${all.length}</b><span>تم تقييمهم</span></div><div><b>${avg}</b><span>المتوسط من 30</span></div><div><b>${all.length-dn.length}</b><span>باقٍ</span></div></div>
    <div class="tabs"><button data-g="A" class="${view.g==='A'?'on':''}">المجموعة A · ${DATA.A.length}</button><button data-g="B" class="${view.g==='B'?'on':''}">المجموعة B · ${DATA.B.length}</button></div>
@@ -246,7 +254,7 @@ function home(){
   document.querySelectorAll('.st[data-i]').forEach(e=>e.onclick=()=>{ view.g=e.dataset.g; view.q=''; student(+e.dataset.i); });
   document.querySelectorAll('.fl button').forEach(b=>b.onclick=()=>{view.f=b.dataset.f; home();});
   $('#q').oninput = e => { view.q = e.target.value; const p=e.target.selectionStart; home(); const n=$('#q'); n.focus(); n.setSelectionRange(p,p); };
-  $('#exp').onclick = exportCSV;
+  $('#exp').onclick = exportCSV; $('#avgb').onclick = avgView;
 }
 
 // ===== شاشة الطالب (شاشة واحدة بلا تمرير) =====
@@ -292,10 +300,34 @@ function student(i){
 }
 
 // ===== التصدير =====
+// ===== متوسط المحكمين الثلاثة =====
+const r1 = x => Math.round(x*10)/10;
+const mine100 = r => complete(r) ? r1(total(r)/30*100) : (Object.keys(r.s).length ? r1(total(r)/30*100) : null);
+const numIn = v => { const t=String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.').trim(); if(t==='') return null; const n=parseFloat(t); return isNaN(n)? null : Math.max(0,Math.min(100,n)); };
+function avgOf(r){ const v=[mine100(r), r.j2, r.j3].filter(x=>x!=null); return v.length? r1(v.reduce((a,b)=>a+b,0)/v.length) : null; }
+function avgView(){
+  clearInterval(tick); window.scrollTo(0,0);
+  const g=view.g, L=DATA[g];
+  const rowsH = L.map((n,i)=>{ const r=rec(g,i), m=mine100(r), a=avgOf(r);
+    return `<tr data-i="${i}"><td class="an">${esc(n)}</td><td class="am">${m??'—'}</td>
+     <td><input class="ai" data-k="j2" inputmode="decimal" value="${r.j2??''}"></td><td><input class="ai" data-k="j3" inputmode="decimal" value="${r.j3??''}"></td>
+     <td class="aa">${a??'—'}</td><td class="af">${a==null?'—':r1(a*0.3)}</td></tr>`; }).join('');
+  $('#app').innerHTML = `<div class="top"><button class="b" id="back">→ القائمة</button><h1>متوسط المحكمين · المجموعة ${g}</h1></div>
+  <div class="wrap" style="padding-bottom:40px">
+   <div class="tabs"><button data-g="A" class="${g==='A'?'on':''}">المجموعة A</button><button data-g="B" class="${g==='B'?'on':''}">المجموعة B</button></div>
+   <p class="mini" style="margin:0 0 8px">درجتك محوّلة تلقائياً من 30 إلى 100. اكتب درجتي الزميلين من 100، ويُحسب المتوسط من الدرجات الموجودة، ثم النهائي من 30.</p>
+   <div class="avt"><table><thead><tr><th>الطالب</th><th>أنت<br><small>/100</small></th><th>المحكم 2<br><small>/100</small></th><th>المحكم 3<br><small>/100</small></th><th>المتوسط<br><small>/100</small></th><th>النهائي<br><small>/30</small></th></tr></thead><tbody>${rowsH}</tbody></table></div>
+  </div>`;
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{view.g=b.dataset.g; avgView();});
+  $('#back').onclick = home;
+  document.querySelectorAll('.ai').forEach(inp=>inp.oninput=()=>{ const tr=inp.closest('tr'), r=rec(g,+tr.dataset.i); r[inp.dataset.k]=numIn(inp.value); save();
+    const a=avgOf(r); tr.querySelector('.aa').textContent = a??'—'; tr.querySelector('.af').textContent = a==null?'—':r1(a*0.3); });
+}
+
 function exportCSV(){
-  const head = ['المجموعة','#','الاسم',...CRIT.map(c=>`${c.n} (${c.m})`),'المجموع (30)','وصف المشروع','ملاحظة'];
+  const head = ['المجموعة','#','الاسم',...CRIT.map(c=>`${c.n} (${c.m})`),'المجموع (30)','م. صالح (100)','المحكم 2 (100)','المحكم 3 (100)','متوسط المحكمين (100)','الدرجة النهائية (30)','وصف المشروع','ملاحظة'];
   const rows = ['A','B'].flatMap(g=>DATA[g].map((n,i)=>{ const r=rec(g,i), any=Object.keys(r.s).length;
-    return [g, i+1, n, ...CRIT.map(c=>r.s[c.k] ?? ''), any? total(r):'', r.tags.map(t=>TAGS.find(x=>x[0]===t)[1]).join('، '), r.note.replace(/\n/g,' ')]; }));
+    const a=avgOf(r); return [g, i+1, n, ...CRIT.map(c=>r.s[c.k] ?? ''), any? total(r):'', mine100(r)??'', r.j2??'', r.j3??'', a??'غائب', a==null?'غائب':r1(a*0.3), r.tags.map(t=>TAGS.find(x=>x[0]===t)[1]).join('، '), r.note.replace(/\n/g,' ')]; }));
   const csv = '﻿' + [head, ...rows].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
   const f = new File([csv], 'درجات-التحكيم-ARCH301.csv', {type:'text/csv'});
   if (navigator.canShare && navigator.canShare({files:[f]})) { navigator.share({files:[f], title:'درجات التحكيم'}).catch(()=>{}); return; }
