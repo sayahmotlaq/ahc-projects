@@ -4,6 +4,8 @@ import { $, $$, esc, ico, toast, err, modal, field, inp, sel, formData } from '.
 import { runTour, tourDone } from './tour.js';
 
 const ME = () => session.user.id;
+// منسق/ة تقنية المعلومات: نفس دور coordinator مع القسم IT — مساحة خاصة بالتنسيق بين الأقسام والأنظمة
+export const isITC = () => role() === 'coordinator' && (session.profile?.unit || '') === 'IT';
 const TOUR_KEY = 'ahc_tour_coord_v1';
 const DONE = ['handover', 'warranty', 'closed', 'cancelled'];
 // نفس تعريف «جودة البيانات»: المشروع على «عدة منشآت» لا يُعد ناقص المنشأة
@@ -52,6 +54,7 @@ async function load() {
 // ---------- الصفحة
 export async function mountCoord(root, sub, params) {
   if (sub === 'guide') return guide(root);
+  if (isITC() || (isAdmin() && params?.get?.('v') === 'it')) return mountIT(root);
   root.innerHTML = '<div class="loading"><div class="spin"></div>يجمع ما يحتاج متابعتك اليوم…</div>';
   let D; try { D = await load(); } catch (e) { root.innerHTML = `<div class="empty-boq">تعذّر التحميل: ${esc(e.message || e)}</div>`; return; }
   const first = (session.profile?.full_name || '').trim().split(' ')[0] || '';
@@ -122,7 +125,100 @@ export async function mountCoord(root, sub, params) {
     if (k === 'task') for (const [u] of D.late) n += (await doTask(u)).sent || 0;
     if (k === 'inbox') for (const [o] of D.ibWaiting) { if (o !== '-') n += (await doIb(o)).sent || 0; }
     toast(n ? `أُرسل ${n} تذكيراً` : 'الجميع ذُكّروا قبل قليل'); }));
-  if (role() === 'coordinator' && !tourDone(TOUR_KEY)) setTimeout(() => { if (root.isConnected && $('.co-hero', root) && !document.querySelector('.mwrap, .tr-wrap')) welcome(); }, 700);
+  if (role() === 'coordinator' && !isITC() && !tourDone(TOUR_KEY)) setTimeout(() => { if (root.isConnected && $('.co-hero', root) && !document.querySelector('.mwrap, .tr-wrap')) welcome(); }, 700);
+}
+
+
+// ---------- مساحة منسقة تقنية المعلومات: بلاغات القسم، الأعمال بين الأقسام، الأنظمة والأجهزة، المقترحات في السلة
+const IB_ST = { new: ['وصل', ''], suggested: ['اقترح المساعد وجهته', 'sky'], presorted: ['عند صاحب القرار', 'warn'], done: ['اعتُمد', 'ok'], discarded: ['استُبعد', ''] };
+async function mountIT(root) {
+  root.innerHTML = '<div class="loading"><div class="spin"></div>يجمع أعمال تقنية المعلومات وما بين الأقسام…</div>';
+  let O, ops, ib, tasks, assets, log;
+  try {
+    ops = await import('./ops.js'); O = await ops.loadOps();
+    [ib, tasks, assets, log] = await Promise.all([
+      q(sb.from('inbox_items').select('id,body,suggestion,status,created_at,owner_id,result').eq('created_by', ME()).order('created_at', { ascending: false }).limit(40)),
+      q(sb.from('tasks').select('id,title,assignee_id,assignee_name,due_date,status,created_by').in('status', ['open', 'in_progress']).or(`assignee_id.eq.${ME()},created_by.eq.${ME()}`).order('due_date', { nullsFirst: false })),
+      q(sb.from('assets').select('id,code,name,status,criticality,facility_id').eq('unit', 'IT').eq('active', true)).catch(() => []),
+      q(sb.from('coord_log').select('*').eq('by_user', ME()).order('at', { ascending: false }).limit(30)).catch(() => []),
+    ]);
+  } catch (e) { root.innerHTML = `<div class="empty-boq">تعذّر التحميل: ${esc(e.message || e)}</div>`; return; }
+  const N = id => O.P?.[id]?.full_name || '';
+  const FN = id => O.F?.[id]?.name || '';
+  const hrs = d => (Date.now() - new Date(d)) / 36e5;
+  const team = O.people.filter(p => p.unit === 'IT' && ['tech', 'head'].includes(p.role));
+  const heads = team.filter(p => p.role === 'head'); const leads = (heads.length ? heads : team).map(p => p.id);
+  const all = O.items.filter(ops.isOpen), IT = all.filter(i => i.unit === 'IT');
+  const fresh = IT.filter(i => i.status === 'new' && hrs(i.created_at) >= 4).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const late = IT.filter(ops.isLate).sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
+  const noAs = IT.filter(i => !i.assignee_id && i.status !== 'new');
+  const cross = all.filter(i => i.parent_id && (i.unit === 'IT' || O.I[i.parent_id]?.unit === 'IT'));
+  const down = assets.filter(a => a.status === 'down');
+  const myTasks = tasks.filter(t => t.assignee_id === ME()), gave = tasks.filter(t => t.created_by === ME() && t.assignee_id !== ME());
+  const td = today(), lateGave = gave.filter(t => t.due_date && t.due_date < td);
+  const ibOpen = ib.filter(i => !['done', 'discarded'].includes(i.status));
+  const first = (session.profile?.full_name || '').trim().split(' ')[0] || '';
+  const dayKey = 'ahc_itc_day_' + td;
+  const R = (() => { try { return JSON.parse(localStorage.getItem(dayKey) || '{}'); } catch (e) { return {}; } })();
+  const ROUTINE = [['new', 'راجعي بلاغات التقنية الجديدة: هل استُلمت؟', '#itSec-new'], ['late', 'تابعي المتأخر عن مهلته وذكّري المسؤول', '#itSec-late'], ['x', 'تابعي الأعمال بين الأقسام حتى تُغلق', '#itSec-x'],
+    ['idea', 'سجّلي ما لاحظتِه أو تقترحينه في السلة', '#/inbox'], ['sum', 'اطلبي ملخص اليوم لمدير الإدارة', '#/ask?q=' + encodeURIComponent('جهّز ملخص تنسيق تقنية المعلومات لليوم: البلاغات الجديدة والمتأخرة، والأعمال المعلقة بين الأقسام، وما يحتاج قرار مدير الإدارة')]];
+  const lastN = uid => log.find(l => (l.to_users || []).includes(uid));
+  const nb = uid => { const l = uid && lastN(uid); return l ? ` <small class="co-nb">ذُكّر ${agoTxt(l.at)}</small>` : ''; };
+  const status = n => n ? `<span class="co-st warn">${n}</span>` : `<span class="co-st ok">${ico('check')} ممتاز</span>`;
+  const sec = (k, icon, title, why, n, body, foot) => `<section class="co-sec ${n ? 'has' : 'ok'}" id="itSec-${k}"><div class="co-sh"><span class="co-si">${ico(icon)}</span><div><h2>${title}</h2><small>${why}</small></div><span class="sp"></span>${status(n)}</div>${body}${foot ? `<div class="co-sf">${foot}</div>` : ''}</section>`;
+  const iLink = i => `#/ops/list?id=${i.id}`;
+  const who = i => i.assignee_id ? N(i.assignee_id) : 'بلا مسند';
+  const irow = (i, txt, uids) => `<div class="co-r"><div><b><a href="${iLink(i)}">${esc(i.ref || '')}</a> · ${esc(i.title || '')}</b><small>${txt}${nb((uids || [])[0])}</small></div>${(uids || []).length ? `<button class="btn sm" data-nd="${i.id}" data-u="${uids.join(',')}">${ico('bell')} ذكّر</button>` : `<a class="btn sm" href="${iLink(i)}">افتح</a>`}</div>`;
+  const kp = [['بلاغات مفتوحة', IT.length, `${noAs.length ? noAs.length + ' بلا مسند' : 'كلها مسندة'}`, noAs.length ? 'warn' : 'ok', '#/dept/IT'],
+    ['لم تُستلم', fresh.length, 'أكثر من 4 ساعات', fresh.length ? 'bad' : 'ok', '#itSec-new'],
+    ['متأخرة عن المهلة', late.length, 'تجاوزت SLA', late.length ? 'bad' : 'ok', '#itSec-late'],
+    ['بين الأقسام', cross.length, 'إحالات مفتوحة مع التقنية', cross.length ? 'warn' : 'ok', '#itSec-x'],
+    ['أجهزة وأنظمة متعطلة', down.length, `من ${assets.length} مسجلة`, down.length ? 'bad' : 'ok', '#itSec-sys'],
+    ['مقترحاتي في السلة', ibOpen.length, `${ib.length} منذ البداية`, 'ok', '#itSec-ib']];
+  root.innerHTML = `<div class="co">
+    <div class="co-hero"><div><small>${new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}</small><h1>${first ? 'صباح الخير يا ' + esc(first) : 'تنسيق تقنية المعلومات'}</h1><p>تنسيق تقنية المعلومات بين الأقسام والأنظمة: ما وصل ولم يُستلم، وما تأخر، وما يتنقل بين الأقسام، وما تقترحينه للتطوير.</p></div>
+      <div class="co-ha"><button class="btn" id="itIdea">${ico('inbox')} ارمِ في السلة</button><a class="btn" href="#/dept/IT">${ico('dash')} قسم التقنية</a><a class="btn primary" href="#/ask">${ico('sparkle')} اسأل المنصة</a></div></div>
+    <div class="co-learn" id="coLearn"><div class="co-lh"><span class="co-li">${ico('book')}</span><div><b>روتينك اليومي</b><small>خمس خطوات صباحية. علّمي ما أنجزتِه؛ تتصفّر كل يوم.</small></div><span class="sp"></span><button type="button" class="btn sm ghost" id="coLearnX" title="طيّ">${ico('chev')}</button></div>
+      <ol class="co-rt">${ROUTINE.map(([k, t, h], n) => `<li class="${R[k] ? 'done' : ''}"><label class="chk"><input type="checkbox" data-rt="${k}" ${R[k] ? 'checked' : ''}><span>${n + 1}. ${t}</span></label><a href="${h}" data-go="${esc(h)}">افتح ‹</a></li>`).join('')}</ol>
+      <div class="co-tips"><b>دورك:</b> تنسّقين ولا تنفّذين نيابة عن فريق التقنية — الاستلام والمعالجة عندهم، ودورك أن يصل كل بلاغ لصاحبه ويُتابَع حتى يُغلق، وأن تنتظم الأعمال بين الأقسام والأنظمة. أي فكرة أو ملاحظة أو مقترح تطوير: ارميها في السلة، وتصل لمدير النظام يقرر فيها.</div></div>
+    <div class="co-kpis">${kp.map(([l, v, sb2, c, h]) => `<a class="co-k ${c}" href="${h}" data-go="${h}"><b>${v}</b><span>${l}</span><small>${sb2}</small></a>`).join('')}</div>
+    <div class="co-grid">
+    ${sec('new', 'inbox', 'وصلت ولم تُستلم', 'البلاغ الجديد يُستلم خلال ساعات؛ إن لم يُستلم فذكّري رئيس القسم أو الفريق.', fresh.length,
+      fresh.length ? fresh.slice(0, 12).map(i => irow(i, `${esc(FN(i.facility_id))} · منذ ${Math.round(hrs(i.created_at))} ساعة · ${esc(who(i))}`, i.assignee_id ? [i.assignee_id] : leads)).join('') : '<p class="co-empty">كل البلاغات الجديدة استُلمت.</p>',
+      `<a href="#/dept/IT/work">أعمال القسم ‹</a>`)}
+    ${sec('late', 'clock', 'متأخرة عن مهلتها', 'تجاوزت مهلة الأولوية (R-17): إما تُنجز، أو يوضَّح سبب التأخير في العمل نفسه.', late.length,
+      late.length ? late.slice(0, 12).map(i => irow(i, `${esc(FN(i.facility_id))} · ${esc(ops.ST?.[i.status]?.ar || i.status)} · تأخر ${Math.max(1, Math.round(hrs(i.due_at) / 24))} يوم · ${esc(who(i))}`, i.assignee_id ? [i.assignee_id] : leads)).join('') : '<p class="co-empty">لا بلاغات متأخرة.</p>',
+      noAs.length ? `<span class="muted small">${noAs.length} بلاغ مستلم بلا موظف مسند</span><button class="btn sm ghost" data-noas="1">${ico('bell')} ذكّري رئيس القسم</button>` : '')}
+    ${sec('x', 'link', 'بين الأقسام', 'الإحالات المفتوحة بين تقنية المعلومات والأقسام الأخرى — هنا يضيع العمل عادة إن لم يُتابَع.', cross.length,
+      cross.length ? cross.slice(0, 14).map(i => { const par = O.I[i.parent_id]; const dir = i.unit === 'IT' ? `من ${esc(ops.uname(par?.unit) || par?.unit || '')} إلى التقنية` : `من التقنية إلى ${esc(ops.uname(i.unit) || i.unit)}`;
+        return irow(i, `${dir} · ${esc(ops.ST?.[i.status]?.ar || i.status)} · منذ ${Math.round(hrs(i.created_at) / 24)} يوم · ${esc(who(i))}`, i.assignee_id ? [i.assignee_id] : (i.unit === 'IT' ? leads : [])); }).join('') : '<p class="co-empty">لا إحالات مفتوحة بين الأقسام.</p>',
+      `<a href="#/tsd">الإدارة الحية ‹</a>`)}
+    ${sec('sys', 'pulse', 'الأنظمة والأجهزة', 'ما سُجّل متعطلاً في أصول تقنية المعلومات.', down.length,
+      down.length ? down.map(a => `<div class="co-r"><div><b>${esc(a.code)} · ${esc(a.name)}</b><small>${esc(FN(a.facility_id))}${a.criticality === 'high' ? ' · <span class="bad">حرج</span>' : ''}</small></div><a class="btn sm" href="#/dept/IT/assets">افتح</a></div>`).join('') : `<p class="co-empty">${assets.length ? 'لا أنظمة أو أجهزة متعطلة.' : 'لم تُسجَّل أصول التقنية بعد — يمكن اقتراح ذلك في السلة.'}</p>`,
+      `<a href="#/dept/IT/assets">أصول التقنية ‹</a>`)}
+    ${sec('ib', 'inbox', 'مقترحاتي في السلة', 'كل ما ترمينه في السلة (فكرة، ملاحظة، مقترح تطوير، مشكلة متكررة) يصل لمدير النظام ليقرر فيه.', 0,
+      ib.length ? ib.slice(0, 10).map(i => { const [l, c] = IB_ST[i.status] || [i.status, '']; return `<div class="co-r"><div><b>${esc(String(i.suggestion?.summary || i.body || '').slice(0, 110))}</b><small>${agoTxt(i.created_at)}${i.owner_id ? ' · عند ' + esc(N(i.owner_id)) : ''}</small></div><span class="badge ${c}">${l}</span></div>`; }).join('') : '<p class="co-empty">لم ترمِ شيئاً بعد. أول مقترح يبدأ من زر «ارمِ في السلة».</p>',
+      `<a href="#/inbox">السلة ‹</a><button class="btn sm primary" id="itIdea2">${ico('plus')} مقترح جديد</button>`)}
+    ${sec('task', 'check', 'مهامي', 'المسندة إليكِ، وما كلّفتِ به غيرك وتأخر.', lateGave.length + myTasks.filter(t => t.due_date && t.due_date < td).length,
+      (myTasks.length || gave.length) ? [...myTasks.map(t => `<div class="co-r"><div><b>${esc(t.title)}</b><small>${t.due_date ? 'الموعد ' + t.due_date : 'بلا موعد'}${t.due_date && t.due_date < td ? ' · <span class="bad">متأخرة</span>' : ''}</small></div><a class="btn sm" href="#/work">افتح</a></div>`),
+        ...lateGave.map(t => `<div class="co-r"><div><b>${esc(t.title)}</b><small>عند ${esc(t.assignee_name || N(t.assignee_id))} · تأخرت عن ${t.due_date}${nb(t.assignee_id)}</small></div><button class="btn sm" data-tk="${t.id}" data-u="${t.assignee_id}">${ico('bell')} ذكّري</button></div>`)].join('') : '<p class="co-empty">لا مهام مفتوحة.</p>',
+      `<a href="#/work">المهام ‹</a>`)}
+    </div></div>`;
+  const re = () => mountIT(root);
+  $$('[data-rt]', root).forEach(c => c.onchange = () => { R[c.dataset.rt] = c.checked; try { localStorage.setItem(dayKey, JSON.stringify(R)); } catch (e) { } c.closest('li').classList.toggle('done', c.checked); });
+  $$('[data-go^="#itSec"]', root).forEach(a => a.onclick = e => { e.preventDefault(); $(a.dataset.go, root)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  try { if (localStorage.getItem('ahc_itc_fold')) $('#coLearn', root).classList.add('fold'); } catch (e) { }
+  $('#coLearnX', root).onclick = () => { const v = !$('#coLearn', root).classList.contains('fold'); $('#coLearn', root).classList.toggle('fold', v); try { localStorage.setItem('ahc_itc_fold', v ? '1' : ''); } catch (e) { } };
+  const idea = () => { location.hash = '#/inbox'; };
+  $('#itIdea', root).onclick = idea; $('#itIdea2', root) && ($('#itIdea2', root).onclick = idea);
+  const nudge = async (users, kind, title, body, link) => { const r = await q(sb.rpc('coord_nudge', { p_users: users, p_kind: kind, p_title: title, p_body: body, p_link: link })); if (r?.error) throw new Error(r.error === 'forbidden' ? 'غير مصرح' : r.error); return r; };
+  const say = r => toast(r.sent ? 'أُرسل التذكير' : 'ذُكّر قبل أقل من 20 ساعة — لم يُكرَّر', r.sent ? '' : 'bad');
+  const actOn = (b, fn) => b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { err(e); } await re(); };
+  $$('[data-nd]', root).forEach(b => actOn(b, async () => { const i = O.I[+b.dataset.nd]; const u = b.dataset.u.split(',').filter(Boolean);
+    const why = i.status === 'new' ? 'لم يُستلم بعد' : ops.isLate(i) ? 'تجاوز مهلته' : 'مفتوح بين الأقسام';
+    say(await nudge(u, 'it_' + i.id, `متابعة: ${i.ref || ''} ${why}`, `${i.title || ''}${i.facility_id ? ' — ' + FN(i.facility_id) : ''}`, iLink(i))); }));
+  $$('[data-noas]', root).forEach(b => actOn(b, async () => say(await nudge(leads, 'it_noas', `${noAs.length} بلاغ تقني مستلم بلا موظف مسند`, noAs.slice(0, 5).map(i => i.ref).join('، '), '#/dept/IT/work'))));
+  $$('[data-tk]', root).forEach(b => actOn(b, async () => { const t = tasks.find(x => x.id == b.dataset.tk); say(await nudge([b.dataset.u], 'task', 'تذكير: مهمة تجاوزت موعدها', `${t.title} (${t.due_date})`, '#/work')); }));
 }
 
 // ---------- الترحيب أول مرة ثم الجولة
@@ -160,7 +256,7 @@ export function startTour() {
 export async function coordNew() {
   const k = await modal(`<div class="co-new">${[['inbox', 'inbox', 'ارمِ في السلة', 'موضوع أو صورة أو ملف لشخص يتابعه'], ['task', 'check', 'مهمة لشخص', 'عمل محدد بموعد'], ['dec', 'flag', 'سجّل قراراً', 'من اجتماع أو توجيه'], ['ask', 'sparkle', 'اسأل المنصة', 'سؤال أو تقرير أو خطاب']].map(([k, i, t, s]) => `<button type="button" data-k="${k}">${ico(i)}<b>${t}</b><small>${s}</small></button>`).join('')}</div>`,
     { title: 'جديد', onOpen: (w, close) => $$('[data-k]', w).forEach(b => b.onclick = () => close(b.dataset.k)) });
-  if (k === 'inbox') location.hash = '#/inbox?t=all';
+  if (k === 'inbox') location.hash = isITC() ? '#/inbox' : '#/inbox?t=all';
   if (k === 'ask') location.hash = '#/ask';
   if (k === 'task' || k === 'dec') {
     const [P, U] = await Promise.all([q(sb.from('projects').select('id,name').eq('archived', false).order('name')), q(sb.from('profiles').select('id,full_name,role').not('role', 'in', '(pending,disabled,contractor,requester)').order('full_name'))]);

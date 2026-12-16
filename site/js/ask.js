@@ -48,14 +48,14 @@ function lineSvg(R) {
 
 export async function mountAsk(root, params) {
   if (!canAsk()) { root.innerHTML = '<div class="empty-boq">«اسأل المنصة» غير متاح لدورك حالياً.</div>'; return; }
-  const isAdm = role() === 'admin', isEng = role() === 'engineer', isCo = role() === 'coordinator';
-  const sugg = () => isCo ? SUGG_CO : isEng ? SUGG_ENG : isAdm ? SUGG_DEC.concat(SUGG, SUGG_ACT) : SUGG_DEC.slice(0, 2).concat(SUGG);
-  const chips = () => isCo ? SUGG_CO.slice(0, 4) : isEng ? SUGG_ENG.slice(0, 3) : SUGG_DEC;
+  const isAdm = role() === 'admin', isEng = role() === 'engineer', isCo = role() === 'coordinator', isIT = isCo && (session.profile?.unit || '') === 'IT';
+  const sugg = () => isIT ? SUGG_IT : isCo ? SUGG_CO : isEng ? SUGG_ENG : isAdm ? SUGG_DEC.concat(SUGG, SUGG_ACT) : SUGG_DEC.slice(0, 2).concat(SUGG);
+  const chips = () => isIT ? SUGG_IT.slice(0, 4) : isCo ? SUGG_CO.slice(0, 4) : isEng ? SUGG_ENG.slice(0, 3) : SUGG_DEC;
   const draw = () => {
     root.innerHTML = `<div class="ask">
       <div class="ak-head"><div class="ak-logo">${ico('sparkle')}</div><div><h1>اسأل المنصة</h1><p>اسأل، اطلب خيارات لقرار، أو تقريراً أو خطاباً، أو كلّفه بإجراء — وأنت تؤكّد قبل أي تنفيذ.</p></div>
         <span class="sp"></span><button type="button" class="btn sm" id="akHist">${ico('clock')} المحادثات</button>${S.msgs.length ? `<button type="button" class="btn sm" id="akNew">محادثة جديدة</button>` : ''}</div>
-      <div class="ak-log" id="akLog">${S.msgs.length ? S.msgs.map(msgHtml).join('') : `${isEng || isCo ? '' : briefHtml()}<div class="ak-empty"><p>جرّب:</p><div class="ak-sugg">${sugg().map(s => `<button type="button" data-s="${esc(s)}" class="${SUGG_DEC.includes(s) || s === SUGG_CO[0] ? 'dec' : ''}">${SUGG_DEC.includes(s) || s === SUGG_CO[0] ? ico('flag') + ' ' : ''}${esc(s)}</button>`).join('')}</div></div>`}
+      <div class="ak-log" id="akLog">${S.msgs.length ? S.msgs.map(msgHtml).join('') : `${isEng || isCo ? '' : briefHtml()}<div class="ak-empty"><p>جرّب:</p><div class="ak-sugg">${sugg().map(s => `<button type="button" data-s="${esc(s)}" class="${SUGG_DEC.includes(s) || s === SUGG_CO[0] || s === SUGG_IT[0] ? 'dec' : ''}">${SUGG_DEC.includes(s) || s === SUGG_CO[0] || s === SUGG_IT[0] ? ico('flag') + ' ' : ''}${esc(s)}</button>`).join('')}</div></div>`}
       ${S.busy ? `<div class="ak-msg bot"><div class="ak-typing"><i></i><i></i><i></i><span>${esc(S.busyText || 'يجمع البيانات ويحللها…')}</span></div></div>` : ''}</div>
       ${S.msgs.length && !S.busy ? `<div class="ak-chips">${chips().map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
       <form class="ak-in" id="akForm"><textarea id="akQ" rows="1" placeholder="${matchMedia('(max-width:900px)').matches ? 'اكتب سؤالك أو طلبك…' : 'اسأل أو اطلب… مثل: أنشئ مهمة لكل مشروع بلا تحديث، أو اكتب خطاباً للمقاول'}" ${S.busy ? 'disabled' : ''}></textarea><button class="ak-send" ${S.busy ? 'disabled' : ''} aria-label="إرسال">${ico('send')}</button></form>
@@ -220,6 +220,7 @@ export async function mountAsk(root, params) {
 const DOCK = { letter: 'خطاب', minutes: 'محضر', memo: 'مذكرة', report: 'تقرير' };
 const ACTICO = { create_task: 'check', send_message: 'chat', add_note: 'edit', set_status: 'flag', create_boq: 'coins', create_brief: 'print', record_decision: 'flag', throw_inbox: 'inbox', create_project: 'folder' };
 const SUGG_DEC = ['وش يحتاج قرار مني اليوم؟', 'وش المتأخر ووش خياراتي فيه؟', 'أي المشاريع نعطيها الأولوية هالشهر؟'];
+const SUGG_IT = ['وش بلاغات التقنية اللي ما استُلمت أو تأخرت؟', 'وش الأعمال المعلقة بين التقنية والأقسام الثانية؟', 'جهّزي لي ملخص تنسيق التقنية لمدير الإدارة', 'أي قسم عنده أكثر بلاغات متأخرة؟ اعرضها برسم', 'عندي مقترح تطوير، ساعدني أصيغه وأرميه في السلة', 'وش ينتظرني اليوم؟'];
 const SUGG_CO = ['وش اللي ينتظر متابعتي اليوم؟', 'مين ما حدّث مشاريعه هالأسبوع؟ جهّز لهم تذكير', 'وش في السلة متأخر عند المهندسين؟', 'وش ناقص من بيانات المشاريع؟', 'وش منشآت المتابعة اللي ما حدّثت جولتها؟', 'كيف أسجّل محضر اجتماع في المنصة؟'];
 const SUGG_ENG = ['وش ينتظرني اليوم؟', 'ملخص مشاريعي الآن', 'وش المتأخر عندي عن المخطط؟', 'أي مشاريعي ما حدّثتها من فترة؟', 'اكتب خطاباً رسمياً للمقاول عن تأخر الأعمال في مشروعي', 'وش إجراء استلام المشروع ابتدائياً؟'];
 // مشاركة الموجز برابط عام (للقيادة بلا حساب) — يُحفظ إصداراً مجمّداً في التقارير المشاركة ويعمل 30 يوماً

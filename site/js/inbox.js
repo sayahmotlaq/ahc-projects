@@ -5,8 +5,10 @@ import { $, $$, esc, ico, toast, err, modal, field, inp, sel, formData, confirm 
 import { bindMic } from './smart.js';
 
 const ME = () => session.user.id;
-const canSort = () => ['admin', 'engineer', 'clerk', 'coordinator'].includes(role());
-const isClerk = () => ['admin', 'clerk', 'coordinator'].includes(role());
+// منسقة تقنية المعلومات (coordinator + IT): ترمي مقترحاتها وتتابعها فقط؛ الفرز والقرار عند مدير النظام
+const itc = () => role() === 'coordinator' && (session.profile?.unit || '') === 'IT';
+const canSort = () => !itc() && ['admin', 'engineer', 'clerk', 'coordinator'].includes(role());
+const isClerk = () => !itc() && ['admin', 'clerk', 'coordinator'].includes(role());
 // الوجهات: [الاسم، الأيقونة، وصف قصير يظهر في «قرار سريع»]
 const TGT = { update: ['تحديث على مشروع', 'edit', 'ما تم في مشروع قائم'], project: ['مشروع جديد', 'folder', 'يُنشأ مشروع من هذا الموضوع'], task: ['مهمة لشخص', 'check', 'عمل محدد بموعد'],
   document: ['مستند رسمي', 'doc', 'محضر، خطاب، عقد…'], challenge: ['تحدٍّ يحتاج متابعة', 'alert', 'عائق على مشروع'], decision: ['قرار يُسجَّل', 'flag', 'في سجل القرارات'], discard: ['لا يخص عملاً', 'x', 'يُستبعد'] };

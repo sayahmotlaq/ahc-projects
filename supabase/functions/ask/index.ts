@@ -83,6 +83,8 @@ const TOOLS = [
     input_schema: { type: "object", properties: { query: { type: "string" } } } },
   { name: "my_queue", description: "ما ينتظر المستخدم نفسه الآن: عناصر السلة عنده وطلبات الرأي، مهامه المفتوحة والمتأخرة، المهام التي كلّف بها غيره وتأخرت؛ ولمدير النظام والمنسق: السلة المتأخرة عند المهندسين، المشاريع بلا تحديث والمتأخرة، وأعطال المتابعة وما يحتاج قرار الإدارة. استخدمها لأسئلة «وش ينتظرني/يحتاج قرار مني/وش أتابع اليوم».",
     input_schema: { type: "object", properties: {} } },
+  { name: "ops_overview", description: "أعمال أقسام الإدارة في المحرّك التشغيلي (البلاغات والطلبات وأوامر العمل والإحالات بين الأقسام): ملخص لكل قسم (المفتوح، لم يُستلم، المتأخر عن مهلته، بلا مسند) وقائمة الأعمال. unit رمز القسم: IT تقنية المعلومات، MNT الصيانة، FAC المرافق، BME الصيانة الطبية، MED التجهيزات الطبية، GEN الخدمات العامة، SAF الأمن والسلامة، PRJ المشاريع. filter: open المفتوح (الافتراضي)، new لم يُستلم، late متأخر، cross الإحالات بين الأقسام، unassigned بلا مسند، closed المنجز آخر 30 يوماً. استخدمها لأي سؤال عن البلاغات أو أعمال الأقسام أو التنسيق بينها.",
+    input_schema: { type: "object", properties: { unit: { type: "string" }, filter: { type: "string", enum: ["open", "new", "late", "cross", "unassigned", "closed"] }, limit: { type: "integer" } } } },
   { name: "present_options", description: "اعرض للمستخدم خيارات قرار (2–3) في بطاقات: لكل خيار عنوان، وخلاصة، وإيجابيات وسلبيات واقعية من البيانات، وخيار واحد موصى به، والإجراءات التي تنفّذه (بنفس حقول propose_action). يختار المستخدم خياراً فيُنفَّذ بعد تأكيده. استخدمها لأي سؤال يحتاج قراراً أو مفاضلة أو «وش أسوي في…».",
     input_schema: { type: "object", properties: { question: { type: "string", description: "القرار المطلوب في سطر" }, context: { type: "string", description: "الوضع الحالي في سطر أو سطرين بالأرقام" },
       options: { type: "array", minItems: 2, maxItems: 3, items: { type: "object", properties: { title: { type: "string" }, summary: { type: "string" }, pros: { type: "array", items: { type: "string" } }, cons: { type: "array", items: { type: "string" } }, recommended: { type: "boolean" }, why: { type: "string", description: "لماذا يوصى به (للموصى به فقط)" },
@@ -185,6 +187,31 @@ async function runTool(c: Ctx, name: string, a: Row): Promise<unknown> {
     if (!opts.some(o => o.recommended)) opts[0].recommended = true; else { let seen = false; opts.forEach(o => { if (o.recommended) { if (seen) o.recommended = false; seen = true; } }); }
     c.options.push({ id: "o" + (++c.actSeq), question: String(a.question ?? ""), context: String(a.context ?? ""), options: opts });
     return { shown: true, note: "الخيارات معروضة للمستخدم في بطاقات بأزرار «اعتمد هذا الخيار». اكتب في ردك سطراً واحداً فقط بالتوصية؛ لا تكرر الخيارات." + (dropped ? ` (${dropped} إجراء لم يُرفق لأنه خارج صلاحية المستخدم أو ناقص)` : "") };
+  }
+  if (name === "ops_overview") {
+    const since = new Date(Date.now() - 45 * 864e5).toISOString(), OPEN = ["new", "accepted", "in_progress", "on_hold", "verify"];
+    const STAR: Record<string, string> = { new: "جديد لم يُستلم", accepted: "مستلم", in_progress: "قيد التنفيذ", on_hold: "معلّق", verify: "بانتظار تأكيد صاحب الطلب", done: "منجز", cancelled: "ملغى" };
+    const [it, un, fa] = await Promise.all([
+      c.sb.from("ops_items").select("id,ref,title,unit,status,priority,assignee_id,facility_id,parent_id,due_at,created_at,closed_at").or(`status.in.(${OPEN.join(",")}),updated_at.gte.${since}`).order("id", { ascending: false }).limit(3000),
+      c.sb.from("gov_units").select("code,short").eq("kind", "unit"), c.sb.from("facilities").select("id,name")]);
+    await c.people(); const U = (c as unknown as { U: Row[] }).U ?? [];
+    const UN: Record<string, string> = Object.fromEntries(((un.data ?? []) as Row[]).map(u => [String(u.code), String(u.short)])), FA: Record<string, string> = Object.fromEntries(((fa.data ?? []) as Row[]).map(f => [String(f.id), String(f.name)]));
+    const nm = (id: unknown) => String(U.find(u => u.id === id)?.full_name ?? "");
+    const all = (it.data ?? []) as Row[], I: Record<string, Row> = Object.fromEntries(all.map(i => [String(i.id), i])), now = Date.now();
+    const isOpen = (i: Row) => OPEN.includes(String(i.status)), isLate = (i: Row) => isOpen(i) && !!i.due_at && new Date(String(i.due_at)).getTime() < now;
+    const want = String(a.unit ?? "").trim(), code = UN[want.toUpperCase()] ? want.toUpperCase() : Object.keys(UN).find(k => want && UN[k].includes(want)) ?? "";
+    const touches = (i: Row) => !code || i.unit === code || (!!i.parent_id && I[String(i.parent_id)]?.unit === code);
+    const sum = Object.keys(UN).map(k => { const L = all.filter(i => i.unit === k && isOpen(i)); return { unit: UN[k], code: k, open: L.length, not_accepted: L.filter(i => i.status === "new").length, late: L.filter(isLate).length, unassigned: L.filter(i => !i.assignee_id && i.status !== "new").length, cross: all.filter(i => isOpen(i) && i.parent_id && (i.unit === k || I[String(i.parent_id)]?.unit === k)).length }; }).filter(r => r.open || r.cross);
+    const f = String(a.filter ?? "open");
+    let L = all.filter(touches);
+    L = f === "closed" ? L.filter(i => i.status === "done" && i.closed_at && now - new Date(String(i.closed_at)).getTime() < 30 * 864e5) : L.filter(isOpen);
+    if (f === "new") L = L.filter(i => i.status === "new"); if (f === "late") L = L.filter(isLate); if (f === "unassigned") L = L.filter(i => !i.assignee_id && i.status !== "new");
+    if (f === "cross") L = L.filter(i => !!i.parent_id);
+    if (code && f !== "cross") L = L.filter(i => i.unit === code || f === "open" && !!i.parent_id && I[String(i.parent_id)]?.unit === code);
+    L.sort((x, y) => Number(isLate(y)) - Number(isLate(x)) || String(x.priority).localeCompare(String(y.priority)) || new Date(String(x.created_at)).getTime() - new Date(String(y.created_at)).getTime());
+    const rows = L.slice(0, Math.min(Number(a.limit) || 40, 80)).map(i => ({ ref: i.ref, title: i.title, unit: UN[String(i.unit)] ?? i.unit, from_unit: i.parent_id ? (UN[String(I[String(i.parent_id)]?.unit)] ?? "") : "", status: STAR[String(i.status)] ?? i.status, priority: i.priority, facility: FA[String(i.facility_id)] ?? "", assignee: nm(i.assignee_id) || "بلا مسند", age_days: days(i.created_at), late_days: isLate(i) ? Math.max(1, Math.round((now - new Date(String(i.due_at)).getTime()) / 864e5)) : 0, link: `#/ops/list?id=${i.id}` }));
+    return { by_unit: { source: c.put("أعمال الأقسام", sum as Row[], ["unit", "open", "not_accepted", "late", "unassigned", "cross"]), rows: sum }, unit: code ? UN[code] : "كل الأقسام", filter: f, total: L.length,
+      items: { source: c.put("الأعمال", rows as Row[], ["ref", "title", "unit", "from_unit", "status", "priority", "facility", "assignee", "age_days", "late_days"]), rows } };
   }
   if (name === "my_queue") return await myQueue(c);
   if (name === "draft_document") { c.docs.push({ kind: a.kind, title: a.title, to: a.to ?? "", subject: a.subject ?? "", body: a.body, signer: a.signer ?? "" }); return { drafted: true, note: "المستند معروض للمستخدم مع زر PDF. لا تكرر نصه كاملاً في ردك؛ اكتفِ بسطر." }; }
@@ -447,7 +474,7 @@ Deno.serve(async (req) => {
   const admin = createClient(SB_URL, SB_SERVICE, { auth: { persistSession: false } });
   const { data: u } = await user.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
   if (!u?.user) return J({ error: "auth" }, 401);
-  const [{ data: prof }, { data: st }] = await Promise.all([admin.from("profiles").select("id,full_name,role,title").eq("id", u.user.id).maybeSingle(), admin.from("settings").select("value").eq("key", "ai").maybeSingle()]);
+  const [{ data: prof }, { data: st }] = await Promise.all([admin.from("profiles").select("id,full_name,role,title,unit").eq("id", u.user.id).maybeSingle(), admin.from("settings").select("value").eq("key", "ai").maybeSingle()]);
   const cfg = (st?.value ?? {}) as { enabled?: boolean; model?: string; budget_usd?: number; roles?: string[]; tool_roles?: string[]; user_cap_usd?: number };
   const body = await req.json().catch(() => ({}));
   const mode = String(body.mode ?? "chat"), role = String(prof?.role ?? "");
@@ -474,7 +501,8 @@ Deno.serve(async (req) => {
   const model = String(cfg.model ?? "claude-sonnet-5-5");
   const c = new Ctx(user); c.role = role; c.me = String(u.user.id);
   const roleAr: Record<string, string> = { admin: "مدير النظام", viewer: "القيادة التنفيذية", engineer: "مدير مشروع", coordinator: "منسق المنصة" };
-  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[role] || role }) + (role === "engineer" ? "\n- المستخدم مدير مشروع: يطّلع على كل المشاريع؛ حين يقول «مشاريعي» فالمقصود ما يديره (engineer = اسمه). يجهّز من الإجراءات: مهمة (لنفسه أو على مشاريعه) وموضوعاً في السلة فقط؛ المستندات متاحة." : role === "coordinator" ? "\n- المستخدم منسق المنصة: يتابع انتظام إدخال البيانات والتحديث الأسبوعي والسلة وجولات المتابعة، ويذكّر المهندسين ومدراء المرافق، وينسق بينهم. يجهّز: مهمة، رسالة داخلية، تسجيل قرار، موضوعاً في السلة. لا ينشئ مشاريع ولا يغيّر حالتها ولا جداول الكميات — يرفعها لمدير النظام بموضوع في السلة. حين يسأل «كيف أسوي…» اشرح خطوات المنصة باختصار مع الروابط (#/inbox السلة، #/quality جودة البيانات، #/work المهام، #/fm المتابعة، #/chat المحادثة، #/coord مركز التنسيق)." : ""), cache_control: { type: "ephemeral" } }];
+  const itc = role === "coordinator" && prof?.unit === "IT"; if (itc) roleAr.coordinator = "منسقة تقنية المعلومات";
+  const system = [{ type: "text", text: SYSTEM({ name: prof.full_name ?? "", role_ar: prof.title || roleAr[role] || role }) + (role === "engineer" ? "\n- المستخدم مدير مشروع: يطّلع على كل المشاريع؛ حين يقول «مشاريعي» فالمقصود ما يديره (engineer = اسمه). يجهّز من الإجراءات: مهمة (لنفسه أو على مشاريعه) وموضوعاً في السلة فقط؛ المستندات متاحة." : itc ? "\n- المستخدمة منسقة تقنية المعلومات في الإدارة: دورها التنظيم والتنسيق بين أقسام الإدارة والأنظمة والبرامج — متابعة بلاغات تقنية المعلومات حتى تُستلم وتُغلق في مهلتها، والإحالات المفتوحة بين التقنية والأقسام الأخرى، وأعطال الأنظمة والأجهزة، وجمع مقترحات التطوير. خاطبها بصيغة المؤنث. لأسئلة البلاغات والأقسام استخدم ops_overview (unit=IT افتراضياً حين لا تحدد قسماً). تجهّز: مهمة، رسالة داخلية، تسجيل قرار، موضوعاً في السلة؛ وأي مقترح أو فكرة تطوير أو مشكلة متكررة اقترح رميها في السلة ليقرر فيها مدير النظام. لا تستلم البلاغات ولا تغيّر حالتها نيابة عن فريق التقنية. روابط: #/coord مركز التنسيق، #/dept/IT قسم التقنية، #/ops البلاغات، #/inbox السلة، #/tsd الإدارة الحية." : role === "coordinator" ? "\n- المستخدم منسق المنصة: يتابع انتظام إدخال البيانات والتحديث الأسبوعي والسلة وجولات المتابعة، ويذكّر المهندسين ومدراء المرافق، وينسق بينهم. يجهّز: مهمة، رسالة داخلية، تسجيل قرار، موضوعاً في السلة. لا ينشئ مشاريع ولا يغيّر حالتها ولا جداول الكميات — يرفعها لمدير النظام بموضوع في السلة. حين يسأل «كيف أسوي…» اشرح خطوات المنصة باختصار مع الروابط (#/inbox السلة، #/quality جودة البيانات، #/work المهام، #/fm المتابعة، #/chat المحادثة، #/coord مركز التنسيق)." : ""), cache_control: { type: "ephemeral" } }];
   const tools = TOOLS.map((t, i) => i === TOOLS.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t);
   const messages: Row[] = hist.map((m: Row) => ({ ...m }));
   const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let text = "", ok = true;
