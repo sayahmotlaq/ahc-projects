@@ -2466,3 +2466,4 @@ body.kb .ihint{display:none}
 .cr-plr label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}.cr-plr input{width:100%}
 .cr-pl-late{color:#b42318;font-weight:700}.cr-pl-early{color:#067647;font-weight:700}
 @media (max-width:640px){.cr-plr{grid-template-columns:1fr 1fr}.cr-pln{grid-column:1/-1}.cr-plr>span:empty{display:none}}
+.askbtn.rpbtn{background:linear-gradient(135deg,#FFF7E0,#FDEBC8);border-color:#EED9A4;color:#7A4F00}
