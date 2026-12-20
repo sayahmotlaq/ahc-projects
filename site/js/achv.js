@@ -9,6 +9,7 @@ const AX = {
   acc: ['الاعتماد والسلامة', '#2E8B57', 'shieldok'],
   cap: ['الطاقة الاستيعابية والمشاريع', '#123B5C', 'hospital'],
   ops: ['التشغيل والخدمات المساندة', '#C99A1E', 'wrench'],
+  med: ['الصيانة الطبية وكفاءة الأصول', '#A0522D', 'steth'],
   dig: ['التحول الرقمي والحوكمة', '#6F58C9', 'sparkle'],
 };
 const FST = { todo: ['لم يُجمع', ''], doing: ['جارٍ', 'warn'], done: ['جُمع', 'ok'] };
@@ -56,7 +57,7 @@ function render(root) {
         <div><b id="rpPct">0%</b><span>اكتمال الأرقام</span><small><span id="rpFd">${fd}</span> من ${ft}</small></div></div>
     </div>
     <div class="rp-kpis">
-      ${[['منجز', done, 'ok', 'check'], ['جارٍ', ong, 'warn', 'clock'], ['المحاور', 5, '', 'dash'], ['أرقام جُمعت', fd, fd === ft ? 'ok' : '', 'chart'], ['المساهمون', Object.keys(contrib).length, '', 'users']]
+      ${[['منجز', done, 'ok', 'check'], ['جارٍ', ong, 'warn', 'clock'], ['المحاور', Object.keys(AX).length, '', 'dash'], ['أرقام جُمعت', fd, fd === ft ? 'ok' : '', 'chart'], ['المساهمون', Object.keys(contrib).length, '', 'users']]
         .map(([l, v, c, i]) => `<div class="rp-k ${c}"><span class="rp-ki">${ico(i)}</span><b data-cnt="${v}">0</b><span>${l}</span></div>`).join('')}
     </div>
     ${pend.length ? `<section class="rp-inb"><div class="rp-sh"><span class="rp-si" style="--c:#C99A1E">${ico('inbox')}</span><div><h2>في السلة ${pend.length} إنجاز لم يُضف للتقرير</h2><small>كل ما يبدأ بكلمة «إنجاز» في السلة يظهر هنا. أضِفه للمحور المناسب بلمسة.</small></div></div>
