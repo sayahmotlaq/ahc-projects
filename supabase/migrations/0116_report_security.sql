@@ -1,4 +1,5 @@
 -- update174: إنجازات إدارة الأمن والسلامة 2026 في «تقرير إنجاز 26» — محور ثامن sec، وإعادة تسمية acc
+-- ملاحظة: الترحيلات تُعاد في كل نشر، فقيد المحاور في 0114–0116 يحمل القائمة الكاملة نفسها
 alter table public.report_achievements drop constraint if exists report_achievements_axis_check;
 alter table public.report_achievements add constraint report_achievements_axis_check
   check (axis in ('ux','acc','cap','ops','dig','med','inf','sec'));

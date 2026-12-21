@@ -1,7 +1,7 @@
 -- update173: إنجازات المرافق والصيانة 2026 في «تقرير إنجاز 26» — محور سابع inf
 alter table public.report_achievements drop constraint if exists report_achievements_axis_check;
 alter table public.report_achievements add constraint report_achievements_axis_check
-  check (axis in ('ux','acc','cap','ops','dig','med','inf'));
+  check (axis in ('ux','acc','cap','ops','dig','med','inf','sec'));
 
 insert into public.report_achievements (key, axis, sort, title, scope, detail, headline, status) values
  ('ux7','ux',7,'تطوير مداخل الصحة النفسية والولادة ومركز صحي محاسن','مستشفى الصحة النفسية، ومستشفى الولادة والأطفال، ومركز صحي محاسن','تطوير المداخل امتداداً لمشروع مداخل المستشفيات','3 مداخل','done'),

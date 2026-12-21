@@ -1,7 +1,7 @@
 -- update172: إنجازات الصيانة الطبية 2026 في «تقرير إنجاز 26» — محور سادس med
 alter table public.report_achievements drop constraint if exists report_achievements_axis_check;
 alter table public.report_achievements add constraint report_achievements_axis_check
-  check (axis in ('ux','acc','cap','ops','dig','med'));
+  check (axis in ('ux','acc','cap','ops','dig','med','inf','sec'));
 
 insert into public.report_achievements (key, axis, sort, title, scope, detail, headline, status) values
  ('med1','med',1,'سحب الفوائض وإعادة الاستفادة منها','8 مواقع مكتملة: النفسية، والملك فيصل، والولادة، والجفر، والجبر، والعفالق، وأمراض الدم، والعيون؛ والسحب مستمر في البقية','سحب 1,200 أصل في 2026 (2,331 تراكمياً منذ 2024). قيمة استبدالية تقديرية نحو 71 مليون ريال، وأثر مالي محتمل نحو 48 مليون ريال؛ التقدير بمعدلات البرنامج السابقة ولا يمثل وفراً محاسبياً محققاً','1,200 أصل','ongoing'),
