@@ -208,6 +208,27 @@ export async function mountQuality(root, params) {
   draw();
 }
 
+// ================= «نواقص مشاريعي» في «يومي»: كل مهندس يرى ما ينقص مشاريعه هو ليكتمل =================
+export async function myGapsCard() {
+  try {
+    const me = session.user.id, B = await base();
+    const mineP = B.projects.filter(p => p.engineer_id === me);
+    const rows = mineP.map(p => {
+      const miss = missingOf(p).map(([k, n]) => [n, `#/quality?e=${me}`]);
+      const live = ['execution', 'handover', 'award', 'onhold'].includes(p.stage);
+      if (live && Date.now() - new Date(p._act) > WEEK) miss.unshift(['التحديث الأسبوعي', '#/myupdate']);
+      if (p.stage === 'execution' && empty(p.progress_actual)) miss.push(['نسبة الإنجاز', '#/myupdate']);
+      return { p, miss };
+    }).filter(r => r.miss.length).sort((a, b) => b.miss.length - a.miss.length);
+    if (!rows.length) return mineP.length ? `<div class="pcard gaps ok"><h2>${ico('okc')} بيانات مشاريعك مكتملة</h2><p class="muted small m0">${mineP.length} مشروعاً نشطاً، كل حقولها الأساسية مكتملة ومحدّثة هذا الأسبوع.</p></div>` : '';
+    const n = rows.reduce((a, r) => a + r.miss.length, 0), sc = qualityScore(mineP);
+    return `<div class="pcard gaps"><h2>نواقص مشاريعي <span class="badge bad">${n}</span><span class="sp"></span><a class="small" href="#/quality?e=${me}">أكمل الكل ‹</a></h2>
+      <p class="muted small" style="margin:-6px 0 8px">اكتمال بيانات مشاريعك <b>${sc}%</b> — أكمل الناقص ليظهر كل مشروع صحيحاً في اللوحات والتقارير.</p>
+      ${rows.slice(0, 8).map(({ p, miss }) => `<div class="gp"><a class="gpn" href="#/project/${p.id}">${esc(p.name)}</a><div class="gpc">${miss.map(([t, l]) => `<a href="${l}" class="gpm">${esc(t)}</a>`).join('')}</div></div>`).join('')}
+      ${rows.length > 8 ? `<a class="small" href="#/quality?e=${me}">و${rows.length - 8} مشاريع أخرى ‹</a>` : ''}</div>`;
+  } catch (e) { return ''; }
+}
+
 // ================= شريط في لوحة المشاريع =================
 export async function dashStrip() {
   try {

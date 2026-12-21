@@ -2474,3 +2474,9 @@ body.kb .ihint{display:none}
 @keyframes snapbar{from{background-position:-40% 0}to{background-position:140% 0}}
 main#main.snapwait{flex:none!important;height:0!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important;overflow:hidden!important;visibility:hidden!important}
 @media (prefers-reduced-motion: reduce){.snapov::before{animation:none;background:#27A8DF}}
+
+/* «نواقص مشاريعي» في «يومي» */
+.pcard.gaps{border-inline-start:4px solid #C2453D}.pcard.gaps.ok{border-inline-start-color:#2E8B57}.pcard.gaps.ok h2{color:#2E8B57;display:flex;gap:6px;align-items:center}
+.gp{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line,#E3E8EE);flex-wrap:wrap}
+.gpn{font-weight:700;font-size:14px;color:var(--ink,#1B2733);text-decoration:none;min-width:0}.gpn:hover{color:var(--navy,#123B5C)}
+.gpc{display:flex;gap:5px;flex-wrap:wrap}.gpm{font-size:12px;font-weight:700;color:#B3372F;background:#FDECEC;border:1px solid #F3C3C0;border-radius:99px;padding:2px 9px;text-decoration:none;white-space:nowrap}.gpm:hover{background:#FBDADA}
