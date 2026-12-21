@@ -62,7 +62,7 @@ export async function loadSession() {
 export const role = () => session.profile?.role || 'anon';
 export const isAdmin = () => role() === 'admin';
 export const canEdit = () => ['admin', 'engineer'].includes(role());
-export const canRead = () => ['admin', 'engineer', 'viewer', 'finance', 'clerk', 'coordinator'].includes(role());
+export const canRead = () => ['admin', 'engineer', 'viewer', 'finance', 'clerk', 'coordinator', 'head'].includes(role());
 export const canDocs = () => ['admin', 'engineer', 'clerk', 'coordinator'].includes(role());
 export const isCoord = () => ['admin', 'coordinator'].includes(role());
 

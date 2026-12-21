@@ -60,7 +60,16 @@ jobs:
         if: steps.db.outputs.url != ''
         run: |
           : > "$RUNNER_TEMP/seed.txt"
-          for f in $(ls supabase/migrations/*.sql | sort); do echo "== $f"; psql "${{ steps.db.outputs.url }}" -v ON_ERROR_STOP=1 -f "$f" 2>&1 | grep -v "NOTICE:.*\(already exists\|does not exist\)" | tee -a "$RUNNER_TEMP/seed.txt"; test ${PIPESTATUS[0]} -eq 0; done
+          U="${{ steps.db.outputs.url }}"
+          # سجل الترحيلات: يُطبَّق الملف مرة واحدة لكل محتوى (بصمة sha256)؛ تعديل الملف يعيد تطبيقه، وما لم يتغير يُتخطّى
+          psql "$U" -v ON_ERROR_STOP=1 -qc "create schema if not exists private; create table if not exists private.applied_migrations(name text primary key, sha text not null, applied_at timestamptz not null default now());"
+          for f in $(ls supabase/migrations/*.sql | sort); do
+            n=$(basename "$f"); h=$(sha256sum "$f" | cut -c1-64)
+            ok=$(psql "$U" -tAc "select 1 from private.applied_migrations where name='$n' and sha='$h'")
+            if [ "$ok" = "1" ]; then echo "== skip $n" >> "$RUNNER_TEMP/seed.txt"; continue; fi
+            echo "== $f"; psql "$U" -v ON_ERROR_STOP=1 -f "$f" 2>&1 | grep -v "NOTICE:.*\(already exists\|does not exist\)" | tee -a "$RUNNER_TEMP/seed.txt"; test ${PIPESTATUS[0]} -eq 0
+            psql "$U" -v ON_ERROR_STOP=1 -qc "insert into private.applied_migrations(name, sha) values ('$n', '$h') on conflict (name) do update set sha = excluded.sha, applied_at = now();"
+          done
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Seed reference data
