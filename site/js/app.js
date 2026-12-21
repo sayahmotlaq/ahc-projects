@@ -386,7 +386,7 @@ async function boot() {
   if (!session.user) return authScreen('login');
   shell(''); route();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
-  setTimeout(installHint, 3500);
+  setTimeout(installHint, 3500); setTimeout(pushHint, 7000);
 }
 // تنبيه التثبيت: مرة لكل 30 يوماً لمن يفتح المنصة من متصفح الجوال دون تثبيتها
 function installHint() {
@@ -398,6 +398,20 @@ function installHint() {
   const done = () => { try { localStorage.setItem('ahc_ihint', String(Date.now())); } catch (e) { } b.classList.add('out'); setTimeout(() => b.remove(), 250); };
   b.querySelector('[data-i]').onclick = () => { done(); installApp(); }; b.querySelector('[data-x]').onclick = done;
   document.body.appendChild(b);
+}
+// تنبيه تفعيل الإشعارات: لمن لم يفعّلها على هذا الجهاز (مرة كل 14 يوماً). في آيفون لا تعمل إلا من المنصة المثبّتة
+async function pushHint() {
+  try {
+    if (!session.user || ['pending', 'disabled'].includes(role()) || document.querySelector('.ihint') || !('Notification' in window) || Notification.permission === 'denied') return;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); if (ios && !standalone) return;
+    if (Date.now() - Number(localStorage.getItem('ahc_phint') || 0) < 14 * 864e5) return;
+    const n = await import('./notif.js'); if (!n.pushSupport().ok) return; if (await n.currentSub().catch(() => null)) return;
+    const b = document.createElement('div'); b.className = 'ihint'; b.innerHTML = `<img src="assets/icon-192.png" alt=""><div><b>فعّل التنبيهات على هذا الجهاز</b><small>يصلك البلاغ والمهمة والتذكير الأسبوعي فوراً، حتى والمنصة مغلقة.</small></div><button type="button" class="btn primary sm" data-i>تفعيل</button><button type="button" class="x" data-x aria-label="إغلاق">✕</button>`;
+    const done = () => { try { localStorage.setItem('ahc_phint', String(Date.now())); } catch (e) { } b.classList.add('out'); setTimeout(() => b.remove(), 250); };
+    b.querySelector('[data-i]').onclick = async () => { done(); try { await n.enablePush(); toast('تم تفعيل التنبيهات على هذا الجهاز'); } catch (e) { err(e); } };
+    b.querySelector('[data-x]').onclick = done;
+    document.body.appendChild(b);
+  } catch (e) { }
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { loadSession().then(newPasswordScreen); } });
 document.addEventListener('DOMContentLoaded', () => { if (!window.AHC_CONFIG?.url) { app.innerHTML = '<div class="auth"><div class="authbox"><h1>الإعداد غير مكتمل</h1><p>لم تُضبط بيانات الاتصال بقاعدة البيانات.</p></div></div>'; return; } boot(); });
