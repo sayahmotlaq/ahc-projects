@@ -110,7 +110,7 @@ function shell(inner) {
       <main id="main">${inner || ''}</main></div></div>
     <nav class="bottom" id="bnav" style="--n:${bottomFor().length}">${bottomFor().map(bItem).join('')}</nav>
     <div class="sheet" id="sheet"><div class="sh"><div class="grip" data-grip></div><div class="shhead"><div class="av">${esc((p?.full_name || '?').trim().charAt(0))}</div><div><b>${esc(p?.full_name || '')}</b><small>${esc(P.label)}${P.sub ? ' · ' + esc(P.sub) : ''}</small></div><button type="button" class="x" data-shx aria-label="إغلاق">✕</button></div>${tiles()}${links()}<div class="sec">الحساب</div>${standalone ? '' : `<a href="#" id="instApp">${ico('phone')}<span>ثبّت المنصة على جوالك</span></a>`}${[['settings', 'الإعدادات والإشعارات', 'bell', 'any'], ['admin', 'إدارة النظام', 'cog', 'admin']].filter(n => allow(n[3])).map(link).join('')}<a href="#" id="logout2">${ico('logout')}<span>خروج</span></a></div></div>`;
-  const out = async () => { await sb.auth.signOut(); location.hash = ''; boot(); };
+  const out = async () => { snapClear(); await sb.auth.signOut(); location.hash = ''; boot(); };
   const NEW = async () => role() === 'contractor' ? (await import('./cportal.js')).cNew() : role() === 'coordinator' ? (await import('./coord.js')).coordNew() : (await import('./create.js')).openCreate();
   $('#newBtn').onclick = NEW;
   $('#logout').onclick = e => { e.preventDefault(); out(); }; $('#logout2').onclick = e => { e.preventDefault(); out(); };
@@ -253,7 +253,7 @@ async function route() {
   const [path, query] = h.split('?'); const params = new URLSearchParams(query || '');
   const parts = path.split('/'); const main = $('#main'); if (!main) shell('');
   trackDepth(parts); const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0] === 'c' && ['sub', 'docs'].includes(parts[1]) ? 'c/' + parts[1] : parts[0] === 'coord' && parts[1] === 'guide' ? 'coord/guide' : parts[0] === 'fm' && parts[1] === 'mine' && role() === 'facility' ? 'fm/mine' : parts[0]); watch(m);
-  const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept', 'exec', 'units'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); }
+  const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept', 'exec', 'units'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); snapShow(m, rkey, parts[0]); }
   try {
     if (HUBR[parts[0]]) { const H = await import('./hub.js'); const hub = HUBR[parts[0]]; await H.mountHub(m, hub, parts[0] === hub ? (params.get('t') || '') : parts[0], params); }
     else if (parts[0] === 'library') { const { mountLibrary } = await import('./library.js'); mountLibrary(m); }
@@ -310,8 +310,37 @@ async function route() {
     else if (parts[0] === 'admin') { if (!isAdmin()) return location.hash = '#/dashboard'; const { mountAdmin } = await import('./admin.js'); await mountAdmin(m, parts[1] || 'users'); }
     else location.hash = '#/' + home();
     if (m.querySelector('[data-lnew]')) import('./create.js').then(c => c.bindListNew(m));
-  } catch (e) { err(e); m.innerHTML = `<div class="empty-boq">تعذّر التحميل: ${esc(e.message || e)}</div>`; }
+    snapSave(rkey, parts[0]);
+  } catch (e) { snapHide(); err(e); m.innerHTML = `<div class="empty-boq">تعذّر التحميل: ${esc(e.message || e)}</div>`; }
 }
+// ===== فتح فوري: آخر صورة محفوظة للصفحة (على هذا الجهاز ولهذا المستخدم) تظهر فوراً، والصفحة الحقيقية تُبنى خلفها ثم تحل محلها
+const SNAPK = 'ahc_snap1:', SNAP_MAX = 400000, SNAP_N = 16, SNAP_SKIP = ['ask', 'chat', 'new', 'settings', 'ref', 'c', 'qr'];
+const snapKey = k => SNAPK + (session.user?.id || '') + ':' + k;
+let snapObs = null, snapSaveT = null, snapT = null;
+function snapHide() { snapObs?.disconnect(); snapObs = null; clearTimeout(snapT); $('#snapov')?.remove(); $('#main')?.classList.remove('snapwait'); }
+function snapShow(m, rkey, top) {
+  snapHide(); if (SNAP_SKIP.includes(top)) return;
+  let html = null; try { html = localStorage.getItem(snapKey(rkey)); } catch (e) { } if (!html) return;
+  const cs = getComputedStyle(m), ov = document.createElement('div');
+  ov.id = 'snapov'; ov.className = 'snapov'; ov.setAttribute('aria-hidden', 'true'); ov.innerHTML = html;
+  ov.querySelectorAll('*').forEach(e => { for (const at of [...e.attributes]) if (at.name === 'id' || at.name === 'name' || at.name === 'for' || at.name.startsWith('data-')) e.removeAttribute(at.name); if (e.matches('input,textarea,select,button')) e.disabled = true; });
+  ['flex', 'padding', 'maxWidth', 'width', 'margin', 'boxSizing'].forEach(k => ov.style[k] = cs[k]);
+  m.after(ov); m.classList.add('snapwait');
+  const ready = () => m.children.length && !m.querySelector(':scope > .skw, :scope > .loading');
+  let qt; snapObs = new MutationObserver(() => { clearTimeout(qt); if (ready()) qt = setTimeout(snapHide, 150); });
+  snapObs.observe(m, { childList: true, subtree: true }); snapT = setTimeout(snapHide, 8000);
+}
+function snapSave(rkey, top) {
+  if (SNAP_SKIP.includes(top)) return; clearTimeout(snapSaveT);
+  snapSaveT = setTimeout(() => {
+    const m = $('#main'); if (!m || m._rkey !== rkey || m.classList.contains('snapwait') || m.querySelector(':scope > .skw, :scope > .loading, :scope > .empty-boq')) return;
+    const h = m.innerHTML; if (h.length > SNAP_MAX) return; const k = snapKey(rkey);
+    try { let ix = JSON.parse(localStorage.getItem('ahc_snapidx') || '[]').filter(x => x !== k); ix.unshift(k); ix.slice(SNAP_N).forEach(x => localStorage.removeItem(x)); ix = ix.slice(0, SNAP_N);
+      localStorage.setItem(k, h); localStorage.setItem('ahc_snapidx', JSON.stringify(ix)); }
+    catch (e) { try { Object.keys(localStorage).filter(x => x.startsWith(SNAPK)).forEach(x => localStorage.removeItem(x)); localStorage.removeItem('ahc_snapidx'); } catch (e2) { } }
+  }, 1800);
+}
+export function snapClear() { try { Object.keys(localStorage).filter(x => x.startsWith(SNAPK)).forEach(x => localStorage.removeItem(x)); localStorage.removeItem('ahc_snapidx'); } catch (e) { } }
 window.addEventListener('hashchange', route);
 // ===== سلوك تطبيق الجوال: الرجوع، لوحة المفاتيح، ظل الشريط العلوي، السحب لإغلاق اللوحات، طيّ التصفية
 let navDepth = -1, lastHash = '';
@@ -387,6 +416,9 @@ async function boot() {
   shell(''); route();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   setTimeout(installHint, 3500); setTimeout(pushHint, 7000);
+  // تحميل مسبق للصفحات الأكثر استخداماً في وقت الفراغ، فيصير التنقل بينها فورياً
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 2500));
+  idle(() => { [() => import('./today.js'), () => import('./projects.js'), () => import('./inbox.js'), () => import('./depts.js'), () => import('./ops.js'), () => import('./fm.js')].forEach((f, i) => setTimeout(() => f().catch(() => { }), i * 400)); });
 }
 // تنبيه التثبيت: مرة لكل 30 يوماً لمن يفتح المنصة من متصفح الجوال دون تثبيتها
 function installHint() {

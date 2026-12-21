@@ -2467,3 +2467,10 @@ body.kb .ihint{display:none}
 .cr-pl-late{color:#b42318;font-weight:700}.cr-pl-early{color:#067647;font-weight:700}
 @media (max-width:640px){.cr-plr{grid-template-columns:1fr 1fr}.cr-pln{grid-column:1/-1}.cr-plr>span:empty{display:none}}
 .askbtn.rpbtn{background:linear-gradient(135deg,#FFF7E0,#FDEBC8);border-color:#EED9A4;color:#7A4F00}
+
+/* فتح فوري: صورة الصفحة السابقة فوق الصفحة وهي تُبنى */
+.snapov{pointer-events:none;position:relative;animation:none!important}
+.snapov::before{content:'';position:fixed;top:0;inset-inline:0;height:3px;z-index:60;background:linear-gradient(90deg,transparent,#27A8DF,transparent);background-size:40% 100%;background-repeat:no-repeat;animation:snapbar 1s linear infinite}
+@keyframes snapbar{from{background-position:-40% 0}to{background-position:140% 0}}
+main#main.snapwait{flex:none!important;height:0!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important;overflow:hidden!important;visibility:hidden!important}
+@media (prefers-reduced-motion: reduce){.snapov::before{animation:none;background:#27A8DF}}
