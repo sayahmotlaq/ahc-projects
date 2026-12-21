@@ -45,14 +45,19 @@ export async function mountToday(root, params) {
     .then(async sent => [sent, sent.length ? await q(sb.from('v_thread').select('kind,ref_id,by_user,at').in('ref_id', [...new Set(sent.map(m => m.ref_id))])).catch(() => []) : []]);
   const pPeople = people().catch(() => []);
   const pMsgs = import('./messages.js').then(m => m.todayMessagesCard(root, params?.get?.('msg'))).catch(e => { console.error(e); return ''; });
-  const pMain = Promise.all([
+  // الأساسي (المطلوب اليوم، هذا الأسبوع، ما حدث) يُرسم أولاً؛ والبطاقات الأبطأ تُكمل الصفحة حين تصل دون أن تؤخرها
+  const pCore = Promise.all([
     loadDashData(),
     q(sb.from('notifications').select('*').gte('created_at', sinceIso).order('id', { ascending: false }).limit(20)),
-    q(sb.from('v_user_activity').select('*').gte('at', today() + 'T00:00:00').order('at', { ascending: false })),
+    null,
     q(sb.from('tech_reports').select('id,title,project_id,next_meeting,projects(name)').gte('next_meeting', today()).lte('next_meeting', plus(7)).order('next_meeting')),
   ]);
-  const pFeed = pMain.then(([D]) => teamFeed(D, 12)).catch(e => { console.error(e); return ''; });
-  const [leavesCard, opsCard, mentions, [sent, sentReplies], allPeople, msgsCard, [D, notes, allToday, meetings], feedHtml] = await Promise.all([pLeaves, pOps, pMentions, pSent, pPeople, pMsgs, pMain, pFeed]);
+  const pAct = q(sb.from('v_user_activity').select('*').gte('at', today() + 'T00:00:00').order('at', { ascending: false })).catch(() => []);
+  const pMain = Promise.all([pCore, pAct]).then(([c, a]) => [c[0], c[1], a, c[3]]);
+  const pFeed = pCore.then(([D]) => teamFeed(D, 12)).catch(e => { console.error(e); return ''; });
+  const pAll = Promise.all([pLeaves, pOps, pMentions, pSent, pPeople, pMsgs, pMain, pFeed]);
+  const rk0 = root._rkey, core = await pCore, ppl0 = await pPeople;
+  const paint = (leavesCard, opsCard, mentions, [sent, sentReplies], allPeople, msgsCard, [D, notes, allToday, meetings], feedHtml, partial) => {
   const unseenM = mentions.filter(m => !m.seen_at), seenM = mentions.filter(m => m.seen_at).slice(0, 5);
   const mprofs = allPeople; const pname = id => mprofs.find(x => x.id === id)?.full_name || '';
   const K_AR = { task: 'مهمة', request: 'طلب', challenge: 'تحدٍ', submittal: 'اعتماد', payment: 'مستخلص', change: 'أمر تغيير', treport: 'تقرير', leave: 'إجازة' };
@@ -85,7 +90,7 @@ export async function mountToday(root, params) {
   D.docsExp.filter(d => d.expiry_date && d.expiry_date >= today() && d.expiry_date <= plus(7) && (admin || myProjects.some(p => p.id === d.project_id))).forEach(d => week.push([d.expiry_date, 'doc', `${d.category === 'bank_guarantee' ? 'انتهاء ضمان بنكي' : 'انتهاء تأمين'}: ${d.projects?.name || ''}`, `#/project/${d.project_id}/docs`]));
   week.sort((a, b) => a[0].localeCompare(b[0]));
   const nDone = mineToday.length, nTodo = todayItems.length + dueToday.filter(t => !todayItems.some(i => i.link.includes(t.project_id) && i.ic === 'check')).length;
-  const lead = closing ? (nDone ? `أنجزت اليوم ${acts(nDone)} موثقة باسمك${nTodo ? `، وبقي ${acts(nTodo)} لغدٍ` : '، ولم يبقَ عليك شيء معلق'}.` : `لم يُسجَّل لك إجراء اليوم${nTodo ? `، وينتظرك ${acts(nTodo)}` : ''}.`) : (nTodo ? `عليك اليوم ${acts(nTodo)}${nDone ? `، وأنجزت حتى الآن ${acts(nDone)}` : ''}.` : (nDone ? `أنجزت حتى الآن ${acts(nDone)}، ولا شيء معلق عليك.` : 'لا شيء معلق عليك الآن.'));
+  const lead = partial ? '\u00a0' : closing ? (nDone ? `أنجزت اليوم ${acts(nDone)} موثقة باسمك${nTodo ? `، وبقي ${acts(nTodo)} لغدٍ` : '، ولم يبقَ عليك شيء معلق'}.` : `لم يُسجَّل لك إجراء اليوم${nTodo ? `، وينتظرك ${acts(nTodo)}` : ''}.`) : (nTodo ? `عليك اليوم ${acts(nTodo)}${nDone ? `، وأنجزت حتى الآن ${acts(nDone)}` : ''}.` : (nDone ? `أنجزت حتى الآن ${acts(nDone)}، ولا شيء معلق عليك.` : 'لا شيء معلق عليك الآن.'));
   // حركة الفريق: آخر التعليقات والمتابعات للجميع كسلسلة واحدة
   const ENG = role() === 'engineer';
   root.innerHTML = ENG ? `<div class="today eng">
@@ -137,6 +142,9 @@ export async function mountToday(root, params) {
   $$('[data-mnclose]', root).forEach(b => b.onclick = async e => { e.stopPropagation(); const id = +b.dataset.mnclose; await sb.from('mentions').update({ closed_at: new Date().toISOString() }).eq('id', id); const row = b.closest('.mnr'); row.remove(); const card = row && $('.mentions', root); });
   $$('.mnr', root).forEach(el => el.onclick = async () => { if (el.classList.contains('sent')) { const { openQuick } = await import('./quick.js'); const ref = el.dataset.ref; return openQuick({ q: { k: el.dataset.k, id: /^\d+$/.test(ref) ? +ref : ref }, link: '#/today' }, () => mountToday(root, params)); } const id = +el.dataset.mn; if (!el.classList.contains('seen')) { el.classList.add('seen'); sb.from('mentions').update({ seen_at: new Date().toISOString() }).eq('id', id).then(() => { }); } const { openQuick } = await import('./quick.js'); const ref = el.dataset.ref; openQuick({ q: { k: el.dataset.k, id: /^\d+$/.test(ref) ? +ref : ref }, link: '#/today' }, () => mountToday(root, params)); });
   bindInbox(root, todayItems, () => { const h = $('.inbox h2 .badge', root); const n = root.querySelectorAll('.qi').length; if (h) h.textContent = n; if (!n) { const box = $('.inbox', root); if (box && !box.querySelector('p.muted')) box.insertAdjacentHTML('beforeend', '<p class="muted">أنجزت كل ما ينتظرك</p>'); } });
+  };
+  paint('', '', [], [[], []], ppl0, '', [core[0], core[1], [], core[3]], '', true);
+  pAll.then(v => { if (root._rkey !== rk0 || !root.isConnected) return; paint(...v, false); }).catch(e => console.error(e));
 }
 
 // ---------- حركة الفريق (سلسلة التعليقات والمتابعات لكل الفريق)
