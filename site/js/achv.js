@@ -6,7 +6,8 @@ import { $, $$, esc, ico, toast, err, modal, field, inp, sel, formData, confirm 
 const REP = 'holding-2026';
 const AX = {
   ux: ['تجربة المستفيد والهوية البصرية', '#27A8DF', 'target'],
-  acc: ['الاعتماد والسلامة', '#2E8B57', 'shieldok'],
+  acc: ['الاعتماد والامتثال', '#2E8B57', 'shieldok'],
+  sec: ['الأمن والسلامة والجاهزية للطوارئ', '#D9622B', 'siren'],
   cap: ['الطاقة الاستيعابية والمشاريع', '#123B5C', 'hospital'],
   inf: ['البنية التحتية وجاهزية المرافق', '#5A6B7B', 'building'],
   ops: ['التشغيل والخدمات المساندة', '#C99A1E', 'wrench'],
