@@ -120,7 +120,7 @@ export async function mountDept(root, code, tab = 'overview', params = new URLSe
   let trn = '';
   if (code === 'TRN') { try { const { F, loadFleet } = await import('./fleet.js'); await loadFleet(); const act = F.V.filter(v => v.active), out = F.trips.filter(x => x.status === 'out'), late = out.filter(x => new Date(x.expected_back) < new Date()), rq = F.trips.filter(x => x.status === 'requested');
     trn = `<div class="pcard"><h2>الحركة الآن <a class="small" href="#/dept/TRN/fleet">لوحة الحركة ‹</a></h2><div class="dmini">${[['متاحة', act.filter(v => v.status === 'available').length], ['خارج المقر', out.length], ['متأخرة عن العودة', late.length], ['طلبات بانتظار التسليم', rq.length], ['في الصيانة', act.filter(v => v.status === 'maint').length]].map(([l, n]) => `<a href="#/dept/TRN/fleet"><b>${n}</b><span>${l}</span></a>`).join('')}</div></div>`; } catch (e) { } }
-  t.innerHTML = `${trn}${howto}<div class="fmkpis dk">
+  t.innerHTML = `<div id="dRep"></div>${trn}${howto}<div class="fmkpis dk">
       ${kpi('blue', s.open, 'عمل مفتوح', `${s.fresh} جديد · ${s.verify} بانتظار التأكيد`, `#/dept/${code}/work`)}
       ${kpi(s.late ? 'red' : 'green', s.late, 'متأخر عن مهلته', s.late ? 'يحتاج تدخلاً' : 'كل الأعمال في مهلتها', `#/dept/${code}/work?late=1`)}
       ${kpi(s.urgent ? 'amber' : '', s.urgent, 'طارئ أو عاجل')}
@@ -138,6 +138,7 @@ export async function mountDept(root, code, tab = 'overview', params = new URLSe
     ${sys.length ? `<div class="pcard"><h2>الأنظمة التي يملكها القسم <a class="small" href="#/fm">متابعة الأنظمة ‹</a></h2><div class="dsys">${sys.map(x => { const L = fm.latest.filter(l => l.system_code === x.code); const b = L.filter(l => ['down', 'partial'].includes(l.status)).length, a = L.filter(l => l.status === 'attention').length, g = L.filter(l => l.status === 'good').length;
         return `<a href="#/fm/dash?t=SYS" class="${b ? 'r' : a ? 'a' : 'g'}"><b>${esc(x.name)}${x.critical ? ' <i title="نظام حرج">●</i>' : ''}</b><span>${g} سليم${a ? ` · ${a} متابعة` : ''}${b ? ` · <em>${b} معطل</em>` : ''}</span></a>`; }).join('')}</div></div>` : ''}
     ${hand.length ? `<div class="pcard"><h2>نقاط التسليم في الدليل</h2><div class="dhand">${hand.map(h => `<div>${uchip(h.from_unit)}<span class="arr">←</span>${uchip(h.to_unit)}<span><b>${esc(h.trigger)}</b><small>${esc(h.deliverable || '')}${h.sla ? ' · ' + esc(h.sla) : ''}</small></span>${h.process_code ? `<a class="gref" data-peek="${esc(h.process_code)}" href="#/gov/sop/${esc(h.process_code)}">${esc(h.process_code)}</a>` : ''}</div>`).join('')}</div></div>` : ''}`;
+  import('./repgaps.js').then(m => m.reportGaps($('#dRep', t), code)).catch(() => {});
   bindRows(t, re);
   $$('[data-nk]', t).forEach(b => b.onclick = e => { e.preventDefault(); newItem({ kind: b.dataset.nk }, r => openItem(r.id, re)); });
 }

@@ -95,7 +95,7 @@ export async function mountToday(root, params) {
   const ENG = role() === 'engineer';
   root.innerHTML = ENG ? `<div class="today eng">
     <div class="hero ${closing ? 'hero-pm' : 'hero-am'}"><div><div class="muted small">${now.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div><h1>${esc(greet)}</h1><p>${esc(lead)}</p></div><div class="btnrow">${canEdit() ? `<a class="btn" href="#/treport/new">${ico('file')} تقرير فني</a>` : ''}<a class="btn primary" href="#/dashboard">${ico('dash')} لوحة المؤشرات</a></div></div>
-    <div id="fldBar"></div><div id="tdGaps"></div>
+    <div id="tdRep"></div><div id="fldBar"></div><div id="tdGaps"></div>
         <div class="pcard inbox"><h2>مطلوب منك اليوم ${nTodo ? `<span class="badge ${todayItems.some(i => i.bad) ? 'bad' : 'ovr'}">${nTodo}</span>` : ''}</h2>${todayItems.length ? todayItems.map((i, idx) => inboxItem(i, idx, D.ago)).join('') : '<p class="muted">لا يوجد ما ينتظرك الآن</p>'}</div>
     ${week.length ? `<div class="pcard"><h2>هذا الأسبوع <span class="badge skel">${week.length}</span></h2>${week.length ? `<div class="tl">${week.slice(0, 10).map(w => `<div class="e"><i>${ico(w[1])}</i><div><b><a href="${w[3]}" style="color:inherit">${esc(w[2])}</a></b><small>${w[0] === today() ? 'اليوم' : w[0] === plus(1) ? 'غداً' : dateAr(w[0])}</small></div></div>`).join('')}</div>` : '<p class="muted">لا مواعيد خلال الأيام السبعة القادمة.</p>'}</div>` : ''}
     <details class="tmore"><summary>${ico('chev')} المزيد من يومي</summary>
@@ -115,7 +115,7 @@ export async function mountToday(root, params) {
     ${pulseHtml}</details></div>` : `<div class="today">
     <div class="hero ${closing ? 'hero-pm' : 'hero-am'}"><div><div class="muted small">${now.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div><h1>${esc(greet)}</h1><p>${esc(lead)}</p></div><div class="btnrow">${canEdit() ? `<a class="btn" href="#/treport/new">${ico('file')} تقرير فني</a>` : ''}<a class="btn primary" href="#/dashboard">${ico('dash')} لوحة المؤشرات</a></div></div>
     <nav class="tqk"><button class="tqk-new" id="tqNew">＋ إنشاء جديد</button><a href="#/projects">${ico('folder')} المشاريع</a><a href="#/work">${ico('check')} المهام والطلبات</a><a href="#/records">${ico('doc')} المستندات والاعتمادات</a><a href="#/studies">${ico('ruler')} الدراسات</a><a href="#/library">${ico('book')} المكتبة الفنية</a></nav>
-    <div id="fldBar"></div><div id="tdGaps"></div>${askBox()}${canEdit() ? '<div id="wbStrip"></div>' : ''}
+    <div id="tdRep"></div><div id="fldBar"></div><div id="tdGaps"></div>${askBox()}${canEdit() ? '<div id="wbStrip"></div>' : ''}
     <div class="two">
       <div class="stack">
         <div class="pcard inbox"><h2>مطلوب منك اليوم ${nTodo ? `<span class="badge ${todayItems.some(i => i.bad) ? 'bad' : 'ovr'}">${nTodo}</span>` : ''}</h2>${todayItems.length ? todayItems.map((i, idx) => inboxItem(i, idx, D.ago)).join('') : '<p class="muted">لا يوجد ما ينتظرك الآن</p>'}</div>
@@ -134,6 +134,7 @@ export async function mountToday(root, params) {
     ${feedHtml}
     ${pulseHtml}</div>`;
   import('./inbox.js').then(m => m.fieldBar()).then(h => { const e = $('#fldBar', root); if (e) e.outerHTML = h || ''; }).catch(() => {});
+  import('./repgaps.js').then(m => m.reportGaps($('#tdRep', root), session.profile?.unit)).catch(() => {});
   if (canEdit()) import('./workbench.js').then(w => w.myGapsCard()).then(h => { const e = $('#tdGaps', root); if (e) e.outerHTML = h || ''; }).catch(() => {});
   if (canEdit()) import('./workbench.js').then(w => w.dashStrip()).then(h => { const e = $('#wbStrip', root); if (e) e.outerHTML = h; });
   const tq = root.querySelector('#tqNew'); if (tq) tq.onclick = async () => (await import('./create.js')).openCreate();
