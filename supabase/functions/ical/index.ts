@@ -31,16 +31,16 @@ Deno.serve(async (req) => {
   const sb = createClient(SB_URL, SB_KEY);
   const { data, error } = await sb.rpc("cal_feed", { p_token: t });
   if (error) return new Response("error", { status: 500, headers: CORS });
-  const rows = (data ?? []) as { uid: string; kind: string; title: string; descr: string; on_date: string; url: string; done: boolean; owner_name: string }[];
+  const rows = (data ?? []) as { uid: string; kind: string; title: string; descr: string; on_date: string | null; url: string | null; done: boolean; owner_name: string }[];
   if (!rows.length && !(await sb.from("profiles").select("id").eq("cal_token", t).maybeSingle()).data) return new Response("not found", { status: 404, headers: CORS });
   const name = rows[0]?.owner_name ?? "";
   const L: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//AHC Projects//Calendar//AR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     `X-WR-CALNAME:${esc("مشاريع التجمع" + (name ? " — " + name : ""))}`, "X-WR-TIMEZONE:Asia/Riyadh", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"];
   const now = stamp();
   for (const r of rows) {
-    if (!r.on_date) continue;
-    const link = SITE + r.url.replace(/^#?/, "#");
-    L.push("BEGIN:VEVENT", `UID:${r.uid}@ahc-projects`, `DTSTAMP:${now}`, `DTSTART;VALUE=DATE:${ymd(r.on_date)}`, `DTEND;VALUE=DATE:${ymd(nextDay(r.on_date))}`,
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.on_date ?? "")) continue; // تاريخ فارغ أو سنته خاطئة لا يُسقط التقويم كله
+    const link = SITE + (r.url ?? "#/tasks").replace(/^#?/, "#"); // المهمة بلا مشروع لا رابط لها
+    L.push("BEGIN:VEVENT", `UID:${r.uid}@ahc-projects`, `DTSTAMP:${now}`, `DTSTART;VALUE=DATE:${ymd(r.on_date!)}`, `DTEND;VALUE=DATE:${ymd(nextDay(r.on_date!))}`,
       `SUMMARY:${esc(r.title)}`, `DESCRIPTION:${esc((r.descr ? r.descr + "\n" : "") + link)}`, `URL:${link}`, `CATEGORIES:${esc(r.kind)}`, `STATUS:${r.done ? "CONFIRMED" : "TENTATIVE"}`, "TRANSP:TRANSPARENT");
     if (!r.done && ["task", "milestone", "submittal", "challenge", "document", "meeting"].includes(r.kind)) L.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(r.title)}`, "TRIGGER:-PT15H", "END:VALARM");
     L.push("END:VEVENT");
