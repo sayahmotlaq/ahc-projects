@@ -23,7 +23,7 @@ export function buildReport(period, D, G, checks) {
   const hist = (D.hist && D.hist.length ? D.hist : checks).filter(c => RB[c.round_id] && codes.has(c.system_code));
   const byFac = {}; hist.forEach(c => { const r = RB[c.round_id]; (byFac[r.facility_id] ||= []).push({ p: r.period, c: c.system_code, s: c.status }); });
   const stateAsOf = (fid, p) => { const m = {}; let at = null; (byFac[fid] || []).filter(x => x.p <= p).sort((x, y) => x.p.localeCompare(y.p)).forEach(x => { m[x.c] = x.s; at = x.p; }); return { m, at }; };
-  const today = new Date().toISOString().slice(0, 10), un = c => G?.U?.[c]?.short || c || '';
+  const today = new Date().toLocaleDateString('sv-SE'), un = c => G?.U?.[c]?.short || c || '';
   const S = {}; D.fac.forEach(f => { const st = stateAsOf(f.id, period); if (st.at) S[f.id] = st; });
   let good = 0, base = 0; const issues = [];
   D.fac.forEach(f => S[f.id] && D.sys.forEach(s => { const v = S[f.id].m[s.code]; if (!v || v === 'na') return; base++; if (v === 'good') good++; else issues.push({ f, s, c: { status: v } }); }));

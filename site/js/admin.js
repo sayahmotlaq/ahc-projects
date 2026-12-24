@@ -3,10 +3,10 @@ import { sb, ROLES, q, session, invalidateRef } from './api.js';
 import { $, $$, esc, money, dateAr, toast, err, confirm, modal, field, inp, sel, formData, kic, ico, ICONS } from './ui.js';
 
 export async function mountAdmin(root, tab = 'users') {
-  const tabs = [['users', 'المستخدمون'], ['quality', 'جودة البيانات'], ['prices', 'سجل الأسعار'], ['audit', 'سجل التدقيق'], ['lumpsum', 'بنود المقطوعية'], ['guide', 'دليل المواصفات'], ['i18n', 'الترجمة الإنجليزية'], ['facilities', 'المرافق والخريطة'], ['kinds', 'نماذج الأقسام'], ['settings', 'الإعدادات']];
+  const tabs = [['users', 'المستخدمون'], ['quality', 'جودة البيانات'], ['prices', 'سجل الأسعار'], ['audit', 'سجل التدقيق'], ['health', 'صحة المنصة'], ['lumpsum', 'بنود المقطوعية'], ['guide', 'دليل المواصفات'], ['i18n', 'الترجمة الإنجليزية'], ['facilities', 'المرافق والخريطة'], ['kinds', 'نماذج الأقسام'], ['settings', 'الإعدادات']];
   root.innerHTML = `<div class="toolbar"><h1 class="pagetitle">الإدارة</h1></div><div class="tabs">${tabs.map(([k, t]) => `<a href="#/admin/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</div><div id="atab"><p class="muted">…</p></div>`;
   const t = $('#atab');
-  if (tab === 'users') users(t); else if (tab === 'quality') quality(t); else if (tab === 'prices') prices(t); else if (tab === 'audit') audit(t); else if (tab === 'i18n') (await import('./i18nadmin.js')).mountI18nAdmin(t).catch(err); else if (tab === 'guide') (await import('./guide.js')).mountGuideAdmin(t).catch(err); else if (tab === 'lumpsum') (await import('./lumpsum.js')).mountLsAdmin(t).catch(err); else if (tab === 'facilities') (await import('./map.js')).mountFacilities(t).catch(err); else if (tab === 'kinds') kinds(t).catch(err); else settings(t);
+  if (tab === 'users') users(t); else if (tab === 'quality') quality(t); else if (tab === 'prices') prices(t); else if (tab === 'audit') audit(t); else if (tab === 'health') (await import('./health.js')).mountHealth(t).catch(err); else if (tab === 'i18n') (await import('./i18nadmin.js')).mountI18nAdmin(t).catch(err); else if (tab === 'guide') (await import('./guide.js')).mountGuideAdmin(t).catch(err); else if (tab === 'lumpsum') (await import('./lumpsum.js')).mountLsAdmin(t).catch(err); else if (tab === 'facilities') (await import('./map.js')).mountFacilities(t).catch(err); else if (tab === 'kinds') kinds(t).catch(err); else settings(t);
 }
 // ---------- توزيع الأدوار: دليل الأدوار + السجل المعتمد مسبقاً (يأخذ الموظف دوره تلقائياً عند تسجيله بإيميله)
 const ROLE_GUIDE = [
@@ -131,7 +131,7 @@ async function settings(t) {
 // ---------- جودة البيانات: نواقص تشوّه المؤشرات
 async function quality(t) {
   t.innerHTML = '<div class="loading"><div class="spin"></div>جارٍ فحص البيانات…</div>';
-  const today = new Date().toISOString().slice(0, 10); const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  const today = new Date().toLocaleDateString('sv-SE'); const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('sv-SE'); };
   const [projects, profiles, pays, trs, subs, tasks, chs, docs, dwgs, revs] = await Promise.all([
     q(sb.from('projects').select('id,name,stage,category,type,engineer_id,engineer_name,contract_value,budget,start_date,end_date,contractor,progress_actual,progress_planned,award_date,tender_date,updated_at').eq('archived', false)),
     q(sb.from('profiles').select('id,full_name,role,title,created_at')),

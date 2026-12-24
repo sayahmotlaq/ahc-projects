@@ -49,8 +49,8 @@ async function exportHO(list, lang = 'ar') {
     const EN = lang === 'en';
     if (EN) { const I = await import('./i18n.js'); X.setLang(true, await I.translator([...Object.keys(STC), ...list.flatMap(r => [r.grp, r.title, r.descr, r.deliver])]), I.unitEN); }
     const wb = new ExcelJS.Workbook(); wb._ahcLogo = wb.addImage({ base64: await logo(), extension: 'png' });
-    X.handoverSheet(wb, { name: EN ? 'Project Handover Requirements — general template' : 'اشتراطات تسليم المشروع — قالب عام', date: new Date().toISOString().slice(0, 10) }, list);
-    download(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), EN ? `Project Handover Requirements - ${new Date().toISOString().slice(0, 10)} (EN).xlsx` : `اشتراطات تسليم المشروع - ${new Date().toISOString().slice(0, 10)}.xlsx`);
+    X.handoverSheet(wb, { name: EN ? 'Project Handover Requirements — general template' : 'اشتراطات تسليم المشروع — قالب عام', date: new Date().toLocaleDateString('sv-SE') }, list);
+    download(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), EN ? `Project Handover Requirements - ${new Date().toLocaleDateString('sv-SE')} (EN).xlsx` : `اشتراطات تسليم المشروع - ${new Date().toLocaleDateString('sv-SE')}.xlsx`);
   } catch (e) { err(e); } finally { X.setLang(false); }
 }
 
@@ -92,6 +92,6 @@ export async function openHandoverDoc({ projectId = null, boqName = '', lang = '
     const docCode = await (await import('./docctl.js')).issueDoc({ kind: 'ho', ref: projectId || 'general', title: prj ? prj.name : 'قالب عام', lang });
     openDoc({ win, lang, docCode, title: `${X('اشتراطات تسليم المشروع', 'Project Handover Requirements')}${prj ? ' — ' + t(prj.name) : ''}`, body, css,
       cover: coverHtml({ en: EN, kicker: X('وثيقة تعاقدية', 'Contract document'), tag: X('جزء من وثائق الطرح', 'Part of the tender documents'), title: X('اشتراطات تسليم المشروع', 'Project Handover Requirements'), sub: X('ما يلتزم المقاول بتسليمه: المخططات كما نُفِّذ، الضمانات والشهادات، الترميز والتوسيم، التشغيل والصيانة والتدريب، وفترة الضمان.', 'What the Contractor shall deliver: as‑built drawings, warranties and certificates, coding and labelling, operation, maintenance and training, and the warranty period.'),
-        project: prj ? t(prj.name) : '', facility: prj ? [t(prj.facility), prj.contractor ? X('المقاول: ', 'Contractor: ') + t(prj.contractor) : ''].filter(Boolean).join(' · ') : '', pills: ['As‑Built', 'O&M', 'Warranties', 'Asset Tagging', 'Training'], edition: X(`${list.length} اشتراطاً`, `${list.length} requirements`), date: new Date().toISOString().slice(0, 10) }) });
+        project: prj ? t(prj.name) : '', facility: prj ? [t(prj.facility), prj.contractor ? X('المقاول: ', 'Contractor: ') + t(prj.contractor) : ''].filter(Boolean).join(' · ') : '', pills: ['As‑Built', 'O&M', 'Warranties', 'Asset Tagging', 'Training'], edition: X(`${list.length} اشتراطاً`, `${list.length} requirements`), date: new Date().toLocaleDateString('sv-SE') }) });
   } catch (e) { try { win?.close(); } catch (x) { } err(e); }
 }

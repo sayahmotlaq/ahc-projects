@@ -11,7 +11,7 @@ const DONE = ['handover', 'warranty', 'closed', 'cancelled'];
 // نفس تعريف «جودة البيانات»: المشروع على «عدة منشآت» لا يُعد ناقص المنشأة
 const isMulti = t => /جميع|عدة|مواقع|مستشفيات|\+| و(مدخل|مستشفى|الأمير|الامير)/.test(t || '');
 const dAgo = d => d ? Math.floor((Date.now() - new Date(d)) / 864e5) : 999;
-const thisMonth = () => new Date().toISOString().slice(0, 7) + '-01';
+const thisMonth = () => new Date().toLocaleDateString('sv-SE').slice(0, 7) + '-01';
 // العدد بالعربية: نAr(3, 'مشروع', 'مشروعان', 'مشاريع')
 const nAr = (n, one, two, few, many = one) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
 const agoTxt = d => { const h = Math.round((Date.now() - new Date(d)) / 36e5); return h < 1 ? 'قبل دقائق' : h < 24 ? `قبل ${h} س` : `قبل ${Math.round(h / 24)} يوم`; };
@@ -261,7 +261,7 @@ export async function coordNew() {
   if (k === 'task' || k === 'dec') {
     const [P, U] = await Promise.all([q(sb.from('projects').select('id,name').eq('archived', false).order('name')), q(sb.from('profiles').select('id,full_name,role').not('role', 'in', '(pending,disabled,contractor,requester)').order('full_name'))]);
     const pOpt = sel('pid', [['', '— بلا مشروع —'], ...P.map(p => [p.id, p.name])], '');
-    const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+    const in7 = new Date(Date.now() + 7 * 864e5).toLocaleDateString('sv-SE');
     await modal(k === 'task' ? `<form id="nF" class="pgrid">${field('المهمة *', inp('title', '', 'required'), 'wide')}${field('إلى *', sel('to', [['', '— اختر —'], ...U.map(u => [u.id, u.full_name])], ''))}${field('الموعد', inp('due', in7, 'type="date"'))}${field('الأولوية', sel('prio', [['normal', 'عادية'], ['high', 'عالية'], ['urgent', 'عاجلة'], ['low', 'منخفضة']], 'normal'))}${field('مشروع مرتبط', pOpt)}${field('التفاصيل', '<textarea name="det" rows="2"></textarea>', 'wide')}<div class="btnrow end wide"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">إنشاء</button></div></form>`
       : `<form id="nF" class="pgrid">${field('نص القرار *', '<textarea name="t" rows="3" required placeholder="مثال: اعتماد … والمسؤول … قبل …"></textarea>', 'wide')}${field('مشروع مرتبط', pOpt, 'wide')}<p class="muted small wide m0">يُسجَّل في «سجل القرارات» ويظهر في محادثة القسم.</p><div class="btnrow end wide"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">تسجيل</button></div></form>`,
       { title: k === 'task' ? 'مهمة لشخص' : 'تسجيل قرار', wide: true, onOpen: (w, close) => { $('#nF', w).onsubmit = async e => { e.preventDefault(); const v = formData(e.target);

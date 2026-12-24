@@ -1,5 +1,5 @@
 // ===== «نظرة القيادة» (#/exec): صفحة واحدة تحكي حال الإدارة لمن يقرأ ولا يعدّل =====
-import { sb, q, session, STAGES, stageOf } from './api.js';
+import { sb, q, session, STAGES, stageOf, endOf } from './api.js';
 import { $, $$, esc, toast, err, dateAr, ico } from './ui.js';
 import { O, loadOps, isOpen, isLate, ucolor, uname } from './ops.js';
 import { stats, netSvg, bindNet, flows, unitsGrid, fmState } from './depts.js';
@@ -25,7 +25,7 @@ export async function mountExec(root) {
   await loadOps();
   const cnt = t => sb.from(t).select('*', { count: 'exact', head: true }).then(r => r.count || 0).catch(() => 0);
   const [projects, logs, fm, nProc, nRule, nStd, nMat, nMan] = await Promise.all([
-    safe(q(sb.from('projects').select('id,name,ref,facility,stage,contract_value,budget,progress_actual,progress_planned,end_date,start_date,updated_at').eq('archived', false))),
+    safe(q(sb.from('projects').select('id,name,ref,facility,stage,contract_value,budget,progress_actual,progress_planned,end_date,revised_end_date,start_date,updated_at').eq('archived', false))),
     safe(q(sb.from('project_stage_log').select('project_id,to_stage,at').in('to_stage', ['handover', 'warranty', 'closed']).gte('at', new Date(Date.now() - 200 * 864e5).toISOString()).order('at', { ascending: false }).limit(12))),
     fmState(), cnt('gov_processes'), cnt('gov_rules'), cnt('standards'), cnt('materials'), cnt('manual_templates')]);
   const P = Object.fromEntries(projects.map(p => [p.id, p]));
@@ -78,7 +78,7 @@ export async function mountExec(root) {
     ${exe.length ? `<div class="xprojs">${exe.slice(0, 8).map((p, i) => { const a = Math.min(100, Number(p.progress_actual) || 0), pl = Math.min(100, Number(p.progress_planned) || 0), gap = a - pl;
       const st = gap >= 0 ? ['ok', 'على المسار'] : gap > -10 ? ['mid', 'متابعة'] : ['bad', 'متأخر'];
       return `<a class="xp" href="#/project/${p.id}" style="--d:${i * 50}ms"><div class="xp-h"><b>${esc(p.name)}</b><span class="xst ${st[0]}">${st[1]}</span></div>
-        <small>${esc(p.facility || '')}${p.end_date ? ' · التسليم ' + dateAr(p.end_date) : ''}</small>
+        <small>${esc(p.facility || '')}${endOf(p) ? ' · التسليم ' + dateAr(endOf(p)) : ''}</small>
         <div class="xbar"><i style="width:${a}%"></i>${pl ? `<em style="inset-inline-start:${pl}%" title="المخطط ${pl}٪"></em>` : ''}</div>
         <div class="xp-f"><span>${a}٪ منجز${pl ? ` · المخطط ${pl}٪` : ''}</span><span>${Number(p.contract_value) ? mil(p.contract_value) + ' ريال' : ''}</span></div></a>`; }).join('')}</div>` : '<p class="muted">لا مشاريع قيد التنفيذ الآن.</p>'}
   </section>

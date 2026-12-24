@@ -3,6 +3,8 @@ import { sb, session, loadSession, loadRef, REF, role, isAdmin, canRead, ROLES, 
 import { $, $$, esc, toast, err, modal, field, inp, formData, ico } from './ui.js';
 import { skeleton, markRoute, watch } from './fx.js';
 import './govlink.js';
+import { seen, watchErrors } from './health.js';
+watchErrors();
 
 window.__ahcBootOk?.(); // وصلت الوحدات كاملة: أوقف مؤقّت «تعذّر التحميل»
 const ASK_ROLES = ['admin', 'viewer', 'engineer', 'coordinator'];
@@ -238,8 +240,14 @@ async function newPasswordScreen() {
 }
 
 // ---------- التوجيه
-let refLoading = null;
-async function ensureRef() { if (REF.loaded) return; if (!refLoading) refLoading = loadRef(false, msg => { const m = $('#main'); if (m) m.innerHTML = `<div class="loading"><div class="spin"></div>${esc(msg)}</div>`; }); await refLoading; }
+async function ensureRef(m) { if (REF.loaded) return; await loadRef(false, msg => { if (m && m.isConnected) m.innerHTML = `<div class="loading"><div class="spin"></div>${esc(msg)}</div>`; }); }
+// كل انتقال يأخذ حاوية جديدة: لو ضغط المستخدم صفحة أخرى قبل اكتمال الأولى، تكمل الأولى في حاويتها المنفصلة ولا تكتب فوق الثانية
+let mounting = 0, lastPath = null;
+function freshMain(path) {
+  const old = $('#main'); if (!old) return old; const moved = lastPath !== path; lastPath = path;
+  if (!moved && !mounting) return old; if (path.split('/')[0] === 'ref' && old.querySelector('.refwrap')) return old;
+  snapHide(); const m = old.cloneNode(false); m._rkey = old._rkey; m.classList.remove('pagein', 'snapwait'); m.append(...old.childNodes); old.replaceWith(m); return m;
+}
 async function route() {
   if (!session.user) return authScreen('login');
   const r0 = role();
@@ -252,8 +260,9 @@ async function route() {
   if (Array.isArray(ROUTE_ACCESS[top]) && !allow(ROUTE_ACCESS[top])) { location.hash = '#/' + home(); return; }
   const [path, query] = h.split('?'); const params = new URLSearchParams(query || '');
   const parts = path.split('/'); const main = $('#main'); if (!main) shell('');
-  trackDepth(parts); const m = $('#main'); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0] === 'c' && ['sub', 'docs'].includes(parts[1]) ? 'c/' + parts[1] : parts[0] === 'coord' && parts[1] === 'guide' ? 'coord/guide' : parts[0] === 'fm' && parts[1] === 'mine' && role() === 'facility' ? 'fm/mine' : parts[0]); watch(m);
+  trackDepth(parts); const m = freshMain(path); setNav(parts[0] === 'dept' ? parts.slice(0, parts[2] && parts[2] !== 'overview' ? 3 : 2).join('/') : (parts[0] === 'ops' && ['mine', 'new'].includes(parts[1]) && role() === 'requester') ? parts[0] + '/' + parts[1] : parts[0] === 'c' && ['sub', 'docs'].includes(parts[1]) ? 'c/' + parts[1] : parts[0] === 'coord' && parts[1] === 'guide' ? 'coord/guide' : parts[0] === 'fm' && parts[1] === 'mine' && role() === 'facility' ? 'fm/mine' : parts[0]); watch(m);
   const rkey = parts.slice(0, 2).join('/'); if (m._rkey !== rkey && parts[0] !== 'ref') { m._rkey = rkey; markRoute(); m.innerHTML = skeleton(parts[0] === 'project' ? 'page' : ['dashboard', 'today', 'performance', 'me', 'tsd', 'dept', 'exec', 'units'].includes(parts[0]) ? 'page' : 'list'); m.classList.remove('pagein'); void m.offsetWidth; m.classList.add('pagein'); snapShow(m, rkey, parts[0]); }
+  mounting++; seen(parts[0]);
   try {
     if (HUBR[parts[0]]) { const H = await import('./hub.js'); const hub = HUBR[parts[0]]; await H.mountHub(m, hub, parts[0] === hub ? (params.get('t') || '') : parts[0], params); }
     else if (parts[0] === 'library') { const { mountLibrary } = await import('./library.js'); mountLibrary(m); }
@@ -265,10 +274,10 @@ async function route() {
     else if (parts[0] === 'today') { const { mountToday } = await import('./today.js'); await mountToday(m, params); }
     else if (parts[0] === 'dashboard') { const { mountDashboard } = await import('./projects.js'); await mountDashboard(m); }
     else if (parts[0] === 'projects') { const { mountProjects } = await import('./projects.js'); await mountProjects(m, params); }
-    else if (parts[0] === 'project') { await ensureRef(); const { mountProject } = await import('./projects.js'); await mountProject(m, parts[1], parts[2] || 'overview', parts[3]); }
-    else if (parts[0] === 'studies') { await ensureRef(); const st = await import('./studies.js'); if (parts[1]) await st.mountStudy(m, parts[1], parts[2], parts[3]); else await st.mountStudies(m, params); }
+    else if (parts[0] === 'project') { if (['boq', 'specs'].includes(parts[2])) await ensureRef(m); const { mountProject } = await import('./projects.js'); await mountProject(m, parts[1], parts[2] || 'overview', parts[3]); }
+    else if (parts[0] === 'studies') { if (parts[1]) await ensureRef(m); const st = await import('./studies.js'); if (parts[1]) await st.mountStudy(m, parts[1], parts[2], parts[3]); else await st.mountStudies(m, params); }
     else if (parts[0] === 'handover') { const { mountHandover } = await import('./handover.js'); await mountHandover(m); }
-    else if (parts[0] === 'spec') { await ensureRef(); const { mountSpec } = await import('./studies.js'); await mountSpec(m, parts[1], params); }
+    else if (parts[0] === 'spec') { await ensureRef(m); const { mountSpec } = await import('./studies.js'); await mountSpec(m, parts[1], params); }
     else if (parts[0] === 'tasks') { const { mountTasks } = await import('./tasks.js'); await mountTasks(m, params); }
     else if (parts[0] === 'requests') { const { mountRequests } = await import('./tasks.js'); await mountRequests(m, params); }
     else if (parts[0] === 'challenges') { const { mountChallenges } = await import('./challenges.js'); await mountChallenges(m, params); }
@@ -306,12 +315,14 @@ async function route() {
     else if (parts[0] === 'settings') { const { mountSettings } = await import('./notif.js'); await mountSettings(m); }
     else if (parts[0] === 'submittals') { const { mountSubmittals } = await import('./docs.js'); await mountSubmittals(m, params); }
     else if (parts[0] === 'report') { const { mountReport } = await import('./report.js'); await mountReport(m, parts[1] || 'general', params); }
-    else if (parts[0] === 'ref') { await ensureRef(); const { mountRef } = await import('./ref.js'); const code = parts[1] ? parts[1].replace(/-/g, ' ') : null; if (!m.querySelector('.refwrap')) mountRef(m, code); else if (code) { const { go } = await import('./ref.js'); go(code); } }
+    else if (parts[0] === 'ref') { await ensureRef(m); const { mountRef } = await import('./ref.js'); const code = parts[1] ? parts[1].replace(/-/g, ' ') : null; if (!m.querySelector('.refwrap')) mountRef(m, code); else if (code) { const { go } = await import('./ref.js'); go(code); } }
     else if (parts[0] === 'admin') { if (!isAdmin()) return location.hash = '#/dashboard'; const { mountAdmin } = await import('./admin.js'); await mountAdmin(m, parts[1] || 'users'); }
     else location.hash = '#/' + home();
+    if (!m.isConnected) return;
     if (m.querySelector('[data-lnew]')) import('./create.js').then(c => c.bindListNew(m));
     snapSave(rkey, parts[0]);
-  } catch (e) { snapHide(); err(e); m.innerHTML = `<div class="empty-boq">تعذّر التحميل: ${esc(e.message || e)}</div>`; }
+  } catch (e) { if (!m.isConnected) return; snapHide(); err(e); m.innerHTML = `<div class="empty-boq">تعذّر التحميل: ${esc(e.message || e)}<br><button class="btn mt8" data-retry>إعادة المحاولة</button></div>`; $('[data-retry]', m).onclick = () => { m._rkey = ''; route(); }; }
+  finally { mounting--; }
 }
 // ===== فتح فوري: آخر صورة محفوظة للصفحة (على هذا الجهاز ولهذا المستخدم) تظهر فوراً، والصفحة الحقيقية تُبنى خلفها ثم تحل محلها
 const SNAPK = 'ahc_snap1:', SNAP_MAX = 400000, SNAP_N = 16, SNAP_SKIP = ['ask', 'chat', 'new', 'settings', 'ref', 'c', 'qr'];

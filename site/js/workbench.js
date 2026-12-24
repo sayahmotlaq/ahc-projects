@@ -1,6 +1,6 @@
 // ===== منضدة العمل: «تحديثي الأسبوعي» (تحديث كل المشاريع من شاشة واحدة) + «جودة البيانات» (إكمال الناقص بتحرير مباشر) =====
-import { sb, q, session, isAdmin, canEdit, today, stageOf } from './api.js';
-import { $, $$, esc, money, dateAr, toast, err, ico, parseMoney } from './ui.js';
+import { sb, q, session, isAdmin, canEdit, today, stageOf, endOf } from './api.js';
+import { $, $$, esc, money, dateAr, toast, err, ico, parseMoney, modal } from './ui.js';
 import { bindMic, analyzeUpdate, openScan, canSmart, facMatch } from './smart.js';
 
 const ACTIVE = ['study', 'request', 'approval', 'tender', 'award', 'execution', 'handover', 'onhold'];
@@ -11,7 +11,7 @@ const toNum = v => { const t = parseMoney(v); return t === '' ? null : Number(t)
 
 async function base() {
   const [projects, act, profiles, facilities] = await Promise.all([
-    q(sb.from('projects').select('id,name,ref,stage,facility,facility_id,engineer_id,engineer_name,contractor,budget,contract_base,contract_extra,contract_value,start_date,end_date,progress_planned,progress_actual,progress_mode,status_note,updated_at,archived').eq('archived', false)),
+    q(sb.from('projects').select('id,name,ref,stage,facility,facility_id,engineer_id,engineer_name,contractor,budget,contract_base,contract_extra,contract_value,start_date,end_date,revised_end_date,progress_planned,progress_actual,progress_mode,status_note,updated_at,archived').eq('archived', false)),
     q(sb.from('v_project_activity').select('*')),
     q(sb.from('profiles').select('id,full_name,role').order('full_name')),
     q(sb.from('facilities').select('id,name').eq('active', true).order('sort').order('name'))]);
@@ -76,11 +76,11 @@ export async function mountMyUpdate(root, params) {
   const row = p => {
     const d = draft[p.id] || {}, sched = p.progress_mode === 'schedule';
     const pa = d.progress_actual ?? Number(p.progress_actual || 0), pp = d.progress_planned ?? Number(p.progress_planned || 0);
-    const ago = days(p._act), fresh = ago !== null && ago < 7, late = p.end_date && p.end_date < today() && p.stage === 'execution';
+    const ago = days(p._act), fresh = ago !== null && ago < 7, late = endOf(p) && endOf(p) < today() && p.stage === 'execution';
     return `<div class="wb-row ${Object.keys(d).length ? 'dirty' : ''}" data-id="${p.id}">
       <div class="wb-h"><a href="#/project/${p.id}/overview"><b>${esc(p.name)}</b></a>${stg(p.stage)}
         <span class="wb-ago ${fresh ? 'ok' : ago > 14 ? 'bad' : 'warn'}">${ico('clock')} ${ago === 0 ? 'محدّث اليوم' : 'آخر تحديث قبل ' + ago + ' يوم'}</span>
-        ${isAdmin() ? `<span class="muted small">${esc(p._eng)}</span>` : ''}${late ? `<span class="badge bad">تجاوز موعد الانتهاء ${dateAr(p.end_date)}</span>` : ''}</div>
+        ${isAdmin() ? `<span class="muted small">${esc(p._eng)}</span>` : ''}${late ? `<span class="badge bad">تجاوز موعد الانتهاء ${dateAr(endOf(p))}</span>` : ''}</div>
       <div class="wb-g">
         <label class="wb-f"><span>الإنجاز الفعلي</span><div class="wb-rng"><input type="range" min="0" max="100" step="1" value="${pa}" data-k="progress_actual" ${sched ? 'disabled' : ''}><input type="number" inputmode="numeric" min="0" max="100" value="${pa}" data-k="progress_actual" ${sched ? 'disabled' : ''}><i>%</i></div></label>
         <label class="wb-f"><span>المخطط</span><div class="wb-rng"><input type="range" min="0" max="100" step="1" value="${pp}" data-k="progress_planned" ${sched ? 'disabled' : ''}><input type="number" inputmode="numeric" min="0" max="100" value="${pp}" data-k="progress_planned" ${sched ? 'disabled' : ''}><i>%</i></div></label>
@@ -129,6 +129,7 @@ export async function mountMyUpdate(root, params) {
   };
   window.addEventListener('beforeunload', e => { if (Object.keys(draft).length && location.hash.startsWith('#/myupdate')) { e.preventDefault(); e.returnValue = ''; } });
   draw();
+  const fp = params.get('p'); if (fp) setTimeout(() => { const r = root.querySelector(`.wb-row[data-id="${CSS.escape(fp)}"]`); if (r) { r.scrollIntoView({ block: 'center' }); r.classList.add('wb-flash'); setTimeout(() => r.classList.remove('wb-flash'), 1600); } }, 120);
 }
 
 // ================= جودة البيانات =================
@@ -146,6 +147,26 @@ const lacks = (p, k) => k === 'facility_id' ? (empty(p.facility_id) && !isMulti(
 export const missingOf = p => RULES.filter(([k, , when]) => when(p.stage) && lacks(p, k));
 export const requiredOf = p => RULES.filter(([, , when]) => when(p.stage));
 export function qualityScore(projects) { let req = 0, ok = 0; projects.forEach(p => { const r = requiredOf(p); req += r.length; ok += r.length - missingOf(p).length; }); return req ? Math.round(ok / req * 100) : 100; }
+
+// خانة الإدخال المناسبة للحقل، والتعديل الذي يُحفظ منها (يستعملهما جدول الجودة ونافذة «أكمل» في «يومي»)
+function ctlFor(B, p, k) { const v = p[k]; let ctl;
+    if (k === 'facility_id') ctl = `<select data-k="${k}"><option value="">— اختر —</option><option value="multi" ${!v && isMulti(p.facility) ? 'selected' : ''}>عدة منشآت / جميع المرافق</option>${B.facilities.map(f => `<option value="${f.id}" ${f.id === v ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>${!v && p.facility ? `<small class="muted">نصاً: ${esc(p.facility)}</small>` : ''}`;
+    else if (k === 'engineer_id') ctl = isAdmin() ? `<select data-k="${k}"><option value="">— اختر —</option>${B.eng.map(e => `<option value="${e.id}" ${e.id === v ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('')}</select>` : esc(p._eng);
+    else if (k.endsWith('_date')) ctl = `<input type="date" data-k="${k}" value="${v || ''}">`;
+    else if (k === 'budget' || k === 'contract_base') ctl = `<input data-k="${k}" inputmode="decimal" dir="ltr" value="${v ? Number(v).toLocaleString('en') : ''}" placeholder="بالريال">`;
+    else ctl = `<input data-k="${k}" value="${esc(v || '')}" placeholder="اسم المقاول">`;
+    return ctl;
+  }
+function patchFor(B, p, k, raw) {
+  let v = String(raw || '').trim(); const upd = {};
+  if (k === 'facility_id' && v === 'multi') { upd.facility_id = null; upd.facility = isMulti(p.facility) ? p.facility : 'عدة منشآت'; }
+  else if (k === 'facility_id') { v = v ? +v : null; upd.facility_id = v; if (v) upd.facility = B.facilities.find(f => f.id === v)?.name || p.facility; }
+  else if (k === 'engineer_id') { v = v || null; upd.engineer_id = v; upd.engineer_name = B.eng.find(e => e.id === v)?.full_name || p.engineer_name; }
+  else if (k === 'budget') upd.budget = toNum(v);
+  else if (k === 'contract_base') { const n = toNum(v); upd.contract_base = n; upd.contract_value = n === null ? null : n + Number(p.contract_extra || 0); }
+  else upd[k] = v || null;
+  return upd;
+}
 
 export async function mountQuality(root, params) {
   let B = await base();
@@ -171,14 +192,7 @@ export async function mountQuality(root, params) {
     if (!miss) return `<td class="${cls}"><button type="button" class="wb-val" data-ed="${k}" title="تعديل">${esc(show(p, k))}</button></td>`;
     return `<td class="${cls}">${ctlOf(p, k)}</td>`;
   };
-  const ctlOf = (p, k) => { const v = p[k]; let ctl;
-    if (k === 'facility_id') ctl = `<select data-k="${k}"><option value="">— اختر —</option><option value="multi" ${!v && isMulti(p.facility) ? 'selected' : ''}>عدة منشآت / جميع المرافق</option>${B.facilities.map(f => `<option value="${f.id}" ${f.id === v ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>${!v && p.facility ? `<small class="muted">نصاً: ${esc(p.facility)}</small>` : ''}`;
-    else if (k === 'engineer_id') ctl = isAdmin() ? `<select data-k="${k}"><option value="">— اختر —</option>${B.eng.map(e => `<option value="${e.id}" ${e.id === v ? 'selected' : ''}>${esc(e.full_name)}</option>`).join('')}</select>` : esc(p._eng);
-    else if (k.endsWith('_date')) ctl = `<input type="date" data-k="${k}" value="${v || ''}">`;
-    else if (k === 'budget' || k === 'contract_base') ctl = `<input data-k="${k}" inputmode="decimal" dir="ltr" value="${v ? Number(v).toLocaleString('en') : ''}" placeholder="بالريال">`;
-    else ctl = `<input data-k="${k}" value="${esc(v || '')}" placeholder="اسم المقاول">`;
-    return ctl;
-  };
+  const ctlOf = (p, k) => ctlFor(B, p, k);
   const show = (p, k) => k === 'facility_id' ? (B.facilities.find(f => f.id === p[k])?.name || p.facility || '') : k === 'engineer_id' ? p._eng : k.endsWith('_date') ? dateAr(p[k]) : (k === 'budget' || k === 'contract_base') ? money(p[k]) : p[k];
   const rowQ = p => `<tr data-id="${p.id}"><td><a href="#/project/${p.id}/overview"><b>${esc(p.name)}</b></a><br><span class="muted small">${esc(p._eng)}</span></td><td>${stg(p.stage)}</td>${RULES.map(r => cell(p, r[0])).join('')}</tr>`;
   const bindQ = () => {
@@ -190,13 +204,7 @@ export async function mountQuality(root, params) {
   };
   const bindCtl = scope => {
     $$('.wb-grid [data-k]', scope).forEach(c => c.onchange = async () => {
-      const tr = c.closest('tr'), id = tr.dataset.id, p = B.projects.find(x => x.id === id), k = c.dataset.k; let v = c.value.trim(), upd = {};
-      if (k === 'facility_id' && v === 'multi') { upd.facility_id = null; upd.facility = isMulti(p.facility) ? p.facility : 'عدة منشآت'; }
-      else if (k === 'facility_id') { v = v ? +v : null; upd.facility_id = v; if (v) upd.facility = B.facilities.find(f => f.id === v)?.name || p.facility; }
-      else if (k === 'engineer_id') { v = v || null; upd.engineer_id = v; upd.engineer_name = B.eng.find(e => e.id === v)?.full_name || p.engineer_name; }
-      else if (k === 'budget') upd.budget = toNum(v);
-      else if (k === 'contract_base') { const n = toNum(v); upd.contract_base = n; upd.contract_value = n === null ? null : n + Number(p.contract_extra || 0); }
-      else upd[k] = v || null;
+      const tr = c.closest('tr'), id = tr.dataset.id, p = B.projects.find(x => x.id === id), k = c.dataset.k; const upd = patchFor(B, p, k, c.value);
       const td = c.closest('td'); td.classList.add('wb-saving');
       const { error } = await sb.from('projects').update(upd).eq('id', id); td.classList.remove('wb-saving');
       if (error) return err(error);
@@ -214,19 +222,34 @@ export async function myGapsCard() {
     const me = session.user.id, B = await base();
     const mineP = B.projects.filter(p => p.engineer_id === me);
     const rows = mineP.map(p => {
-      const miss = missingOf(p).map(([k, n]) => [n, `#/quality?e=${me}`]);
+      const miss = missingOf(p).map(([k, n]) => [n, `#/quality?e=${me}`, k]);
       const live = ['execution', 'handover', 'award', 'onhold'].includes(p.stage);
-      if (live && Date.now() - new Date(p._act) > WEEK) miss.unshift(['التحديث الأسبوعي', '#/myupdate']);
-      if (p.stage === 'execution' && empty(p.progress_actual)) miss.push(['نسبة الإنجاز', '#/myupdate']);
+      if (live && Date.now() - new Date(p._act) > WEEK) miss.unshift(['التحديث الأسبوعي', '#/myupdate?p=' + p.id]);
+      if (p.stage === 'execution' && empty(p.progress_actual)) miss.push(['نسبة الإنجاز', '#/myupdate?p=' + p.id]);
       return { p, miss };
     }).filter(r => r.miss.length).sort((a, b) => b.miss.length - a.miss.length);
     if (!rows.length) return mineP.length ? `<div class="pcard gaps ok"><h2>${ico('okc')} بيانات مشاريعك مكتملة</h2><p class="muted small m0">${mineP.length} مشروعاً نشطاً، كل حقولها الأساسية مكتملة ومحدّثة هذا الأسبوع.</p></div>` : '';
     const n = rows.reduce((a, r) => a + r.miss.length, 0), sc = qualityScore(mineP);
     return `<div class="pcard gaps"><h2>نواقص مشاريعي <span class="badge bad">${n}</span><span class="sp"></span><a class="small" href="#/quality?e=${me}">أكمل الكل ‹</a></h2>
-      <p class="muted small" style="margin:-6px 0 8px">اكتمال بيانات مشاريعك <b>${sc}%</b> — أكمل الناقص ليظهر كل مشروع صحيحاً في اللوحات والتقارير.</p>
-      ${rows.slice(0, 8).map(({ p, miss }) => `<div class="gp"><a class="gpn" href="#/project/${p.id}">${esc(p.name)}</a><div class="gpc">${miss.map(([t, l]) => `<a href="${l}" class="gpm">${esc(t)}</a>`).join('')}</div></div>`).join('')}
+      <p class="muted small" style="margin:-6px 0 8px">اكتمال بيانات مشاريعك <b>${sc}%</b> — اضغط على الناقص وأدخله هنا مباشرة.</p>
+      ${rows.slice(0, 8).map(({ p, miss }) => `<div class="gp"><a class="gpn" href="#/project/${p.id}">${esc(p.name)}</a><div class="gpc">${miss.map(([t, l, k]) => k ? `<button type="button" class="gpm" data-gap="${k}" data-pid="${p.id}">${esc(t)}</button>` : `<a href="${l}" class="gpm">${esc(t)}</a>`).join('')}</div></div>`).join('')}
       ${rows.length > 8 ? `<a class="small" href="#/quality?e=${me}">و${rows.length - 8} مشاريع أخرى ‹</a>` : ''}</div>`;
   } catch (e) { return ''; }
+}
+
+// الضغط على الناقص يفتح خانته وحدها، يُحفظ ثم تتحدث البطاقة في مكانها
+export function bindGaps(scope) {
+  $$('[data-gap]', scope).forEach(b => b.onclick = async () => {
+    const B = await base(), p = B.projects.find(x => x.id === b.dataset.pid), k = b.dataset.gap, label = RULES.find(r => r[0] === k)?.[1]; if (!p) return;
+    const ok = await modal(`<form id="gpF"><p class="muted small" style="margin:0 0 10px">${esc(p.name)}</p><label class="fld"><span>${esc(label)}</span>${ctlFor(B, p, k)}</label><div class="btnrow end mt10"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">حفظ</button></div></form>`, { title: 'أكمل: ' + label, onOpen: (w, close) => {
+      const c = $('[data-k]', w); if (c) setTimeout(() => c.focus(), 60);
+      $('#gpF', w).onsubmit = async e => { e.preventDefault(); if (!c || !c.value.trim()) return c?.focus(); const btn = $('button.primary', w); btn.disabled = true;
+        const upd = patchFor(B, p, k, c.value); if (k !== 'facility_id' && Object.values(upd).every(v => v === null)) { btn.disabled = false; return err('أدخل قيمة صحيحة'); }
+        const { error } = await sb.from('projects').update(upd).eq('id', p.id); if (error) { btn.disabled = false; return err(error); }
+        close(true); };
+    } });
+    if (!ok) return; toast('حُفظ'); const card = b.closest('.gaps'), h = await myGapsCard(); if (!card?.isConnected) return; const d = document.createElement('div'); d.innerHTML = h; if (!d.firstElementChild) return card.remove(); const n = d.firstElementChild; card.replaceWith(n); bindGaps(n);
+  });
 }
 
 // ================= شريط في لوحة المشاريع =================

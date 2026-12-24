@@ -1,5 +1,5 @@
 // ===== «يومي»: ملخص شخصي — ما حدث منذ آخر زيارة، المطلوب اليوم، هذا الأسبوع، ما أنجزته اليوم =====
-import { sb, isAdmin, canEdit, role, q, session, today, STAGES, people } from './api.js';
+import { sb, isAdmin, canEdit, role, q, session, today, STAGES, people, endOf } from './api.js';
 import { $, $$, esc, money, dateAr, ico } from './ui.js';
 import { loadDashData, FINISHED } from './projects.js';
 import { inboxItem, bindInbox, openProjectDrawer } from './quick.js';
@@ -12,7 +12,7 @@ const THU = 'خميس مبارك يا {n}، أسبوع مكتمل. عطلة سع
 const SUN = 'بداية أسبوع موفقة يا {n}.';
 const pick = (arr, seed) => arr[seed % arr.length];
 const dayOfYear = () => Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 864e5);
-const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
 const ICON_K = { task: 'check', request: 'inbox', treport: 'file', comment: 'inbox', payment: 'coins', submittal: 'stamp', challenge: 'alert', stage: 'chart', stale: 'clock', digest: 'bell' };
 const N = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
 const acts = n => N(n, 'إجراء واحد', 'إجراءان', 'إجراءات', 'إجراءً');
@@ -30,7 +30,8 @@ export async function mountToday(root, params) {
   // كل مصادر الصفحة تُطلب معاً (لا تنتظر إحداها الأخرى)
   const pLeaves = import('./leaves.js').then(m => m.todayLeavesCard()).catch(() => '');
   // أعمال الأقسام المسندة إليّ، وطلباتي المفتوحة (المحرّك التشغيلي)
-  const pOps = import('./ops.js').then(async o => { const O = await o.loadOps(); const me = session.user.id;
+  const OPEN = '(new,accepted,in_progress,on_hold,verify)', unit = session.profile?.unit;
+  const pOps = q(sb.from('ops_items').select('id').or(`and(status.in.${OPEN},assignee_id.eq.${me}),and(status.in.${OPEN},requester_id.eq.${me}),and(status.in.${OPEN},created_by.eq.${me})${unit ? `,and(status.eq.new,unit.eq.${unit})` : ''}`).limit(1)).then(async any => { if (!any.length) return ''; const o = await import('./ops.js'), O = await o.loadOps();
     const mine = O.items.filter(i => o.isOpen(i) && i.assignee_id === me).sort((a, b) => o.isLate(b) - o.isLate(a) || a.priority.localeCompare(b.priority));
     const unitNew = session.profile?.unit ? O.items.filter(i => i.unit === session.profile.unit && i.status === 'new') : [];
     const asked = O.items.filter(i => o.isOpen(i) && (i.requester_id === me || i.created_by === me) && i.assignee_id !== me);
@@ -52,7 +53,7 @@ export async function mountToday(root, params) {
     null,
     q(sb.from('tech_reports').select('id,title,project_id,next_meeting,projects(name)').gte('next_meeting', today()).lte('next_meeting', plus(7)).order('next_meeting')),
   ]);
-  const pAct = q(sb.from('v_user_activity').select('*').gte('at', today() + 'T00:00:00').order('at', { ascending: false })).catch(() => []);
+  const pAct = q(sb.from('v_user_activity').select('*').gte('at', new Date(today() + 'T00:00:00').toISOString()).order('at', { ascending: false })).catch(() => []);
   const pMain = Promise.all([pCore, pAct]).then(([c, a]) => [c[0], c[1], a, c[3]]);
   const pFeed = pCore.then(([D]) => teamFeed(D, 12)).catch(e => { console.error(e); return ''; });
   const pAll = Promise.all([pLeaves, pOps, pMentions, pSent, pPeople, pMsgs, pMain, pFeed]);
@@ -83,7 +84,7 @@ export async function mountToday(root, params) {
   const dueToday = D.tasks.filter(t => (admin || t.assignee_id === me) && t.due_date && t.due_date <= today());
   // هذا الأسبوع
   const week = [];
-  myProjects.filter(p => p.stage === 'execution' && p.end_date && p.end_date >= today() && p.end_date <= plus(7)).forEach(p => week.push([p.end_date, 'chart', `انتهاء تعاقدي: ${p.name}`, `#/project/${p.id}`]));
+  myProjects.filter(p => p.stage === 'execution' && endOf(p) && endOf(p) >= today() && endOf(p) <= plus(7)).forEach(p => week.push([endOf(p), 'chart', `انتهاء تعاقدي: ${p.name}`, `#/project/${p.id}`]));
   D.tasks.filter(t => (admin || t.assignee_id === me) && t.due_date && t.due_date > today() && t.due_date <= plus(7)).forEach(t => week.push([t.due_date, 'check', `موعد مهمة: ${t.title}`, `#/project/${t.project_id}/tasks`]));
   D.subs.filter(s => s.due_on && s.due_on >= today() && s.due_on <= plus(7) && (admin || s.projects?.engineer_id === me || s.created_by === me)).forEach(s => week.push([s.due_on, 'stamp', `موعد الرد على SUB-${String(s.no).padStart(3, '0')} ${s.title}`, `#/project/${s.project_id}/submittals`]));
   meetings.filter(m => admin || myProjects.some(p => p.id === m.project_id)).forEach(m => week.push([m.next_meeting, 'users', `اجتماع: ${m.projects?.name || ''}`, `#/treport/${m.id}`]));
@@ -135,7 +136,7 @@ export async function mountToday(root, params) {
     ${pulseHtml}</div>`;
   import('./inbox.js').then(m => m.fieldBar()).then(h => { const e = $('#fldBar', root); if (e) e.outerHTML = h || ''; }).catch(() => {});
   import('./repgaps.js').then(m => m.reportGaps($('#tdRep', root), session.profile?.unit)).catch(() => {});
-  if (canEdit()) import('./workbench.js').then(w => w.myGapsCard()).then(h => { const e = $('#tdGaps', root); if (e) e.outerHTML = h || ''; }).catch(() => {});
+  if (canEdit()) import('./workbench.js').then(w => w.myGapsCard().then(h => { const e = $('#tdGaps', root); if (e) { e.outerHTML = h || ''; w.bindGaps(root); } })).catch(() => {});
   if (canEdit()) import('./workbench.js').then(w => w.dashStrip()).then(h => { const e = $('#wbStrip', root); if (e) e.outerHTML = h; });
   const tq = root.querySelector('#tqNew'); if (tq) tq.onclick = async () => (await import('./create.js')).openCreate();
   import('./messages.js').then(m => m.bindMessagesCard(root)).catch(() => { });

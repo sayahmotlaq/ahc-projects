@@ -308,7 +308,7 @@ export function listView(t, items, { params = new URLSearchParams(), showUnit = 
       && (!nq || `${i.title} ${i.ref} ${i.location} ${i.asset} ${i.details} ${O.F[i.facility_id]?.name || ''}`.toLowerCase().includes(nq)));
     l.sort((a, b) => isOpen(b) - isOpen(a) || isLate(b) - isLate(a) || a.priority.localeCompare(b.priority) || b.id - a.id);
     const base = items.filter(i => (!st.u || i.unit === st.u) && (!st.f || i.facility_id === +st.f));
-    $('#lS', t).innerHTML = ['new', 'accepted', 'in_progress', 'on_hold', 'verify'].map(s => `<span style="--c:${ST[s].c}"><b>${base.filter(i => i.status === s).length}</b>${ST[s].ar}</span>`).join('') + `<span style="--c:#C0392B"><b>${base.filter(isLate).length}</b>متأخرة</span><span style="--c:#2E8B57"><b>${base.filter(i => i.status === 'done' && i.closed_at && i.closed_at.slice(0, 7) === new Date().toISOString().slice(0, 7)).length}</b>أُنجزت هذا الشهر</span>`;
+    $('#lS', t).innerHTML = ['new', 'accepted', 'in_progress', 'on_hold', 'verify'].map(s => `<span style="--c:${ST[s].c}"><b>${base.filter(i => i.status === s).length}</b>${ST[s].ar}</span>`).join('') + `<span style="--c:#C0392B"><b>${base.filter(isLate).length}</b>متأخرة</span><span style="--c:#2E8B57"><b>${base.filter(i => i.status === 'done' && i.closed_at && i.closed_at.slice(0, 7) === new Date().toLocaleDateString('sv-SE').slice(0, 7)).length}</b>أُنجزت هذا الشهر</span>`;
     $('#lL', t).innerHTML = st.view === 'board' ? boardHtml(l.filter(isOpen)) : (l.length ? `<div class="olist">${l.map(i => itemRow(i, { showUnit })).join('')}</div>` : '<div class="empty-boq">لا أعمال مطابقة.</div>');
     bindRows(t, re); if (st.view === 'board') bindBoard(t, re);
   };

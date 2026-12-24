@@ -156,7 +156,7 @@ export async function projectCReports(t, p, params) {
   const [rows, team] = await Promise.all([q(sb.from('c_reports').select('*').eq('project_id', p.id).order('report_date', { ascending: false }).order('id', { ascending: false })), q(sb.rpc('c_project_team', { p: p.id }))]);
   const cn = id => team.find(c => c.id === id)?.name || '';
   const mgr = isMgr(p), pend = rows.filter(r => r.status === 'submitted');
-  const m30 = rows.filter(r => r.report_date >= new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10));
+  const m30 = rows.filter(r => r.report_date >= new Date(Date.now() - 30 * 864e5).toLocaleDateString('sv-SE'));
   const avgMen = m30.length ? Math.round(m30.reduce((a, r) => a + men(r), 0) / m30.length) : 0;
   let flt = pend.length ? 'pend' : '';
   const draw = () => { const L = rows.filter(r => !flt || r.status === 'submitted');

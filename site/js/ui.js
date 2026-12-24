@@ -14,7 +14,7 @@ export function toast(msg, kind = '') {
   let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
   t.textContent = msg; t.className = 'toast show ' + kind; clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
 }
-export function err(e) { console.error(e); toast(typeof e === 'string' ? e : (e?.message || 'حدث خطأ'), 'bad'); }
+export function err(e) { console.error(e); window.__ahcErr?.(e); toast(typeof e === 'string' ? e : (e?.message || 'حدث خطأ'), 'bad'); }
 
 let _backing = null;
 // انتظر اكتمال رجوع السجل بعد إغلاق نافذة (قبل أي replaceState)
@@ -133,7 +133,7 @@ export function bindCal(root = document) {
 }
 function calMenu(ev) {
   const d = (ev.date || '').replace(/-/g, ''); if (!d) return toast('لا يوجد تاريخ لهذا البند', 'bad');
-  const nx = new Date(ev.date); nx.setDate(nx.getDate() + 1); const d2 = nx.toISOString().slice(0, 10).replace(/-/g, '');
+  const nx = new Date(ev.date); nx.setDate(nx.getDate() + 1); const d2 = nx.toLocaleDateString('sv-SE').replace(/-/g, '');
   const link = ev.url ? location.origin + location.pathname + ev.url : '';
   const details = (ev.desc ? ev.desc + '\n' : '') + link;
   const g = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(ev.title)}&dates=${d}/${d2}&details=${encodeURIComponent(details)}`;

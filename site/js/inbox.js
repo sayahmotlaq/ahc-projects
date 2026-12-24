@@ -247,7 +247,7 @@ export async function mountInbox(root, params) {
     const body1 = (it.body || '').split('\n— توضيح')[0].trim();
     const facGuess = pj.facility_id || FAC.find(f => pj.facility && (f.name.includes(pj.facility) || pj.facility.includes(f.name)))?.id || '';
     const pplGuess = tk.assignee_id || PPL.find(x => tk.assignee_name && (x.full_name || '').includes(tk.assignee_name))?.id || '';
-    const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+    const in7 = new Date(Date.now() + 7 * 864e5).toLocaleDateString('sv-SE');
     const html = `<form id="dF" class="pgrid">
       ${it.body ? `<p class="ib-b wide">${esc(it.body)}</p>` : ''}
       ${field('الوجهة', `<div class="wb-seg ib-seg" id="dT">${Object.entries(TGT).map(([k, v]) => `<button type="button" data-t="${k}" class="${k === target ? 'on' : ''}">${ico(v[1])} ${v[0]}</button>`).join('')}</div>`, 'wide')}

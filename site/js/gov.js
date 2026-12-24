@@ -298,7 +298,7 @@ function viewProc(t, code) {
   const again = () => load(true).then(() => mountGov(t.closest('#main') || document.body, 'sop', code));
   $('#pEd', t) && ($('#pEd', t).onclick = () => editProc(p, again));
   $('#pDoc', t) && ($('#pDoc', t).onclick = () => editDoc(p, again));
-  $('#pApp', t) && ($('#pApp', t).onclick = async () => { if (!await confirm('اعتماد هذا الإجراء بإصداره الحالي؟', 'اعتماد')) return; await q(sb.from('gov_processes').update({ status: 'approved', approved_by: session.profile?.full_name || '', approved_at: new Date().toISOString().slice(0, 10) }).eq('code', code)); toast('اعتُمد'); await load(true); mountGov(t.closest('#main') || document.body, 'sop', code); });
+  $('#pApp', t) && ($('#pApp', t).onclick = async () => { if (!await confirm('اعتماد هذا الإجراء بإصداره الحالي؟', 'اعتماد')) return; await q(sb.from('gov_processes').update({ status: 'approved', approved_by: session.profile?.full_name || '', approved_at: new Date().toLocaleDateString('sv-SE') }).eq('code', code)); toast('اعتُمد'); await load(true); mountGov(t.closest('#main') || document.body, 'sop', code); });
 }
 // محرر الدليل التفصيلي: الجداول تُكتب سطراً لكل صف وتُفصل الأعمدة بـ « | »
 function editDoc(p, done) {

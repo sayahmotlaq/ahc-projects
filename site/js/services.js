@@ -202,7 +202,7 @@ export async function openSvcDoc(code, item = null) {
     openDoc({ win, docCode, title: (item ? `ملف الطلب ${item.ref} — ` : 'ملف الخدمة — ') + s.title, body, css,
       cover: coverHtml({ kicker: item ? 'ملف الطلب' : 'دليل الخدمات — ملف الخدمة', tag: s.status === 'issued' ? 'معتمد' : 'مسودة للمراجعة', title: ox(s.title), sub: item ? 'المسار، الأدوار، الاشتراطات والمواصفات، طريقة التنفيذ، والاستلام — نسخة لهذا الطلب.' : s.summary,
         project: item ? `${item.ref || ''} — ${item.title || ''}` : '', facility: item ? [item.fac, item.loc].filter(Boolean).join(' · ') : '', pills: [us(s.unit), s.cat, s.code].filter(Boolean),
-        dept: 'إدارة الخدمات الفنية — ' + un(s.unit), edition: s.code, date: new Date().toISOString().slice(0, 10) }) });
+        dept: 'إدارة الخدمات الفنية — ' + un(s.unit), edition: s.code, date: new Date().toLocaleDateString('sv-SE') }) });
   } catch (e) { try { win.close(); } catch (x) { } err(e); }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-svcdoc],[data-svcfull]'); if (!b) return; e.preventDefault(); let it = null; try { it = JSON.parse(b.dataset.item || 'null'); } catch (x) { }

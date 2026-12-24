@@ -1,5 +1,5 @@
 // ===== مؤشرات المحفظة: لوحة تحليل قابلة للتصفية (مدير/منشأة/فئة/نطاق) مع تعمّق بالنقر وتصدير Excel وطباعة =====
-import { sb, q, today, stageOf, STAGES } from './api.js';
+import { sb, q, today, stageOf, STAGES, endOf } from './api.js';
 import { $, $$, esc, money, dateAr, ico } from './ui.js';
 import { isLate, isStale, STALE_DAYS } from './projects.js';
 import { missingOf, requiredOf, isMulti } from './workbench.js';
@@ -19,7 +19,7 @@ const days = d => d ? Math.floor((Date.now() - new Date(d)) / 864e5) : null;
 export async function mountInsights(root, params) {
   root.innerHTML = '<div class="loading"><div class="spin"></div>جارٍ إعداد المؤشرات…</div>';
   const [projects, actRows, profiles, facilities] = await Promise.all([
-    q(sb.from('projects').select('id,name,ref,stage,category,facility,facility_id,engineer_id,engineer_name,contractor,budget,contract_base,contract_value,paid_amount,start_date,end_date,progress_planned,progress_actual,status_note,updated_at,archived').eq('archived', false)),
+    q(sb.from('projects').select('id,name,ref,stage,category,facility,facility_id,engineer_id,engineer_name,contractor,budget,contract_base,contract_value,paid_amount,start_date,end_date,revised_end_date,progress_planned,progress_actual,status_note,updated_at,archived').eq('archived', false)),
     q(sb.from('v_project_activity').select('*')),
     q(sb.from('profiles').select('id,full_name,role').order('full_name')),
     q(sb.from('facilities').select('id,name').eq('active', true).order('sort').order('name'))]);
@@ -47,7 +47,7 @@ export async function mountInsights(root, params) {
     const avgP = exec.length ? Math.round(exec.reduce((a, p) => a + Number(p.progress_planned || 0), 0) / exec.length) : 0;
     const fresh = pool.filter(p => !CLOSED.includes(p.stage) && days(p._act) <= 7).length, live = pool.filter(p => !CLOSED.includes(p.stage)).length;
     const list = (F.x === 'late' ? late : F.x === 'stale' ? stale : F.x === 'behind' ? behind : F.x === 'nodata' ? nodata : F.x === 'exec' ? exec : pool).slice();
-    const SK = { name: p => p.name, stage: p => STAGES.findIndex(s => s.key === p.stage), fac: p => p._fac, eng: p => p._eng, val: val, plan: p => +p.progress_planned || 0, act: p => +p.progress_actual || 0, gap: p => p.stage === 'execution' ? gap(p) : -999, end: p => p.end_date || '9999', last: p => p._act || '' };
+    const SK = { name: p => p.name, stage: p => STAGES.findIndex(s => s.key === p.stage), fac: p => p._fac, eng: p => p._eng, val: val, plan: p => +p.progress_planned || 0, act: p => +p.progress_actual || 0, gap: p => p.stage === 'execution' ? gap(p) : -999, end: p => endOf(p) || '9999', last: p => p._act || '' };
     list.sort((a, b) => { const x = SK[sortK](a), y = SK[sortK](b); return (typeof x === 'string' ? x.localeCompare(y, 'ar') : x > y ? 1 : x < y ? -1 : 0) * sortD; });
 
     // توزيعات
@@ -112,7 +112,7 @@ export async function mountInsights(root, params) {
       { h: 'المشروع', k: 'name', w: 42 }, { h: 'الرقم', k: 'ref', w: 14 }, { h: 'المرحلة', k: p => stageOf(p.stage).ar, w: 16 }, { h: 'الفئة', k: p => p.category || 'حكومي', w: 14 },
       { h: 'المنشأة', k: '_fac', w: 30 }, { h: 'مدير المشروع', k: '_eng', w: 20 }, { h: 'المقاول', k: 'contractor', w: 24 }, { h: 'القيمة (ر.س)', k: val, t: 'money', w: 16 },
       { h: 'المصروف (ر.س)', k: 'paid_amount', t: 'money', w: 16 }, { h: 'المخطط %', k: 'progress_planned', t: 'int', w: 10 }, { h: 'الفعلي %', k: 'progress_actual', t: 'int', w: 10 },
-      { h: 'الفجوة', k: p => p.stage === 'execution' ? gap(p) : null, t: 'int', w: 9 }, { h: 'المباشرة', k: 'start_date', t: 'date', w: 13 }, { h: 'الانتهاء', k: 'end_date', t: 'date', w: 13 },
+      { h: 'الفجوة', k: p => p.stage === 'execution' ? gap(p) : null, t: 'int', w: 9 }, { h: 'المباشرة', k: 'start_date', t: 'date', w: 13 }, { h: 'الانتهاء', k: p => endOf(p), t: 'date', w: 13 },
       { h: 'الحالة', k: p => p._late ? (p.status_note || 'متأخر') : (p.status_note || ''), w: 12 }, { h: 'آخر نشاط', k: '_act', t: 'date', w: 13 }, { h: 'حقول ناقصة', k: '_miss', t: 'int', w: 11 }],
       list, { title: 'مؤشرات المحفظة — ' + (F.x ? FOCUS[F.x] : 'المشاريع'), subtitle: filtTxt + ' — ' + today() });
   };

@@ -28,7 +28,7 @@ export function itemState(it) {
     else if (p.stage === 'onhold' || p.stage === 'cancelled') { chip = STAGE_AR[p.stage]; color = 'rust'; }
     else { chip = 'دراسة'; color = 'gold'; pct = pct ?? 10; }
     if (it.tag) chip = it.tag;
-    if (!line) { const parts = [STAGE_AR[p.stage] || p.stage]; if (p.stage === 'execution') { parts.push(`${pa}٪ مقابل مخطط ${Math.round(num(p.pl))}٪`); if (p.end) parts.push((late && p.end < new Date().toISOString().slice(0, 10) ? 'تجاوز ' : 'الانتهاء ') + dShort(p.end)); if (p.contractor) parts.push(p.contractor); } else if (p.stage === 'tender' && p.tender) parts.push('الطرح ' + dShort(p.tender)); line = parts.join(' · '); }
+    if (!line) { const parts = [STAGE_AR[p.stage] || p.stage]; if (p.stage === 'execution') { parts.push(`${pa}٪ مقابل مخطط ${Math.round(num(p.pl))}٪`); if (p.end) parts.push((late && p.end < new Date().toLocaleDateString('sv-SE') ? 'تجاوز ' : 'الانتهاء ') + dShort(p.end)); if (p.contractor) parts.push(p.contractor); } else if (p.stage === 'tender' && p.tender) parts.push('الطرح ' + dShort(p.tender)); line = parts.join(' · '); }
   } else { chip = it.tag || 'حصر'; color = /تنفيذ/.test(chip) ? 'sage' : /دراس/.test(chip) ? 'gold' : /منجز|مكتمل/.test(chip) ? 'sage' : /متأخر|متعثر/.test(chip) ? 'rust' : 'sky'; }
   if (line === chip) line = '';
   return { chip, color, pct: pct == null ? null : Math.max(0, Math.min(100, Math.round(pct))), line, late, hex: COLORS[color] || COLORS.sky };
@@ -57,7 +57,7 @@ export async function buildBriefPptx(B, items, { org = 'تجمع الأحساء 
   const chrome = (s, dark) => { if (logo) s.addImage({ data: 'image/png;base64,' + logo, x: W - M - 1.35, y: 0.38, w: 1.35, h: 0.47 }); R(s, { x: 0, y: H - 0.42, w: W, h: 0.42, fill: { color: dark ? NAVY2 : 'FFFFFF' }, line: { color: dark ? NAVY2 : 'FFFFFF', width: 0 } }); T(s, foot, { x: M, y: H - 0.38, w: 5.5, h: 0.3, fontSize: 9.5, color: dark ? '8FA7BC' : grey, align: 'left' }); };
   const pageNo = (s, n) => T(s, String(n), { x: W - M - 0.5, y: H - 0.38, w: 0.5, h: 0.3, fontSize: 9.5, color: grey, align: 'right' });
   const st = briefStats(items); const dl = daysLeft(B.ref_date);
-  const issued = dAr(new Date().toISOString().slice(0, 10));
+  const issued = dAr(new Date().toLocaleDateString('sv-SE'));
   const kindAr = B_KIND[B.kind] || B_KIND.other;
   let pn = 1;
 

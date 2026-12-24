@@ -94,7 +94,7 @@ async function viewManual(root, id, sample) {
     load('procs', async () => { const codes = [...new Set(tpl.sections.filter(s => s.auto === 'procs').flatMap(s => String(s.procs || '').split(/\s*·\s*/)).filter(Boolean))]; return codes.length ? q(sb.from('gov_processes').select('code,title,owner').in('code', codes)) : []; }),
   ]);
   const locCode = Object.fromEntries((D.rooms || []).map(r => [r.id, r.code]));
-  const wEnd = proj?.warranty_end || (proj?.handover_initial_date && proj?.warranty_months ? new Date(new Date(proj.handover_initial_date).setMonth(new Date(proj.handover_initial_date).getMonth() + proj.warranty_months)).toISOString().slice(0, 10) : null);
+  const wEnd = proj?.warranty_end || (proj?.handover_initial_date && proj?.warranty_months ? new Date(new Date(proj.handover_initial_date).setMonth(new Date(proj.handover_initial_date).getMonth() + proj.warranty_months)).toLocaleDateString('sv-SE') : null);
   const tok = { facility: fac.name, project: proj?.name || '—', contractor: proj?.contractor || '—', handover: proj?.handover_initial_date ? dateAr(proj.handover_initial_date) : '—', warranty: wEnd ? dateAr(wEnd) : 'انتهاء فترة الضمان' };
   const rowsOf = s => { const r = m.data?.rows?.[s.rows]; if (Array.isArray(r)) return r; return (s.defaults || []).map(d => Object.fromEntries(s.cols.map((c, i) => [c[0], d[i] || '']))); };
   const AUTO = {

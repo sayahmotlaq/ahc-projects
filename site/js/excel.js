@@ -1,6 +1,6 @@
 // ===== تصدير جدول الكميات إلى Excel (ExcelJS) =====
 import { esc, fmt, toast, download } from './ui.js';
-const today = () => new Date().toISOString().slice(0,10);
+const today = () => new Date().toLocaleDateString('sv-SE');
 // ---------- تصدير Excel (ExcelJS)
 export function loadExcelJS(){ loadPw(); return new Promise((res, rej) => { if(window.ExcelJS) { stampExcel(); return res(); } const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'; s.onload = () => { stampExcel(); res(); }; s.onerror = () => rej(new Error('cdn')); document.head.appendChild(s); }); }
 // فوتر حقوق النشر في كل ورقة Excel تصدر من المنصة (يُطبَّق تلقائياً عند الحفظ)

@@ -8,7 +8,7 @@ const n0 = v => Math.round(Number(v) || 0).toLocaleString('en');
 const mln = v => v >= 1e6 ? (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + ' مليون' : n0(v);
 const dAr = (d, o = { month: 'short', day: 'numeric' }) => d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', o) : '—';
 const dFull = d => dAr(d, { year: 'numeric', month: 'long', day: 'numeric' });
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString('sv-SE');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const I = {
   chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',

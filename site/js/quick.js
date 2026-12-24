@@ -1,5 +1,5 @@
 // ===== الإجراء السريع: قرارات من مكانك بلا انتقال + درج المشروع =====
-import { sb, q, session, isAdmin, today, STAGES, stageOf } from './api.js';
+import { sb, q, session, isAdmin, today, STAGES, stageOf, endOf } from './api.js';
 import { $, $$, esc, money, dateAr, toast, err, modal, field, inp, formData, ico } from './ui.js';
 import { threadBox, mountThread } from './thread.js';
 import { govBar, govChip, GOV } from './govlink.js';
@@ -67,7 +67,7 @@ async function quickStale(ids, done) {
   const ps = await q(sb.from('projects').select('id,name,engineer_id,engineer_name,updated_at,stage').in('id', ids));
   const { taskForm } = await import('./tasks.js');
   await modal(`<p class="muted small m0">مشاريع بلا أي نشاط مسجّل منذ أسبوعين — اطلب تحديثاً من مهندسها بضغطة (مهمة بموعد 3 أيام).</p><div class="holist mt8">${ps.map(p => `<div class="hoi"><span><b>${esc(p.name)}</b><br><small class="muted">${esc(pname(p.engineer_id, p.engineer_name))} · ${stageOf(p.stage).ar}</small></span><button class="btn sm primary" data-p="${p.id}">اطلب تحديثاً</button></div>`).join('')}</div>`, { title: 'مشاريع بلا تحديث', wide: true, onOpen: (w, close) => {
-    $$('[data-p]', w).forEach(b => b.onclick = () => { const p = ps.find(x => x.id === b.getAttribute('data-p')); close(); const d = new Date(); d.setDate(d.getDate() + 3); taskForm(null, p, done, { title: `تحديث حالة المشروع: ${p.name}`, details: 'لا يوجد نشاط مسجل على المشروع منذ أسبوعين — يُرجى تسجيل تحديث بالحالة الراهنة والعوائق إن وُجدت.', assignee_id: p.engineer_id, due_date: d.toISOString().slice(0, 10) }); });
+    $$('[data-p]', w).forEach(b => b.onclick = () => { const p = ps.find(x => x.id === b.getAttribute('data-p')); close(); const d = new Date(); d.setDate(d.getDate() + 3); taskForm(null, p, done, { title: `تحديث حالة المشروع: ${p.name}`, details: 'لا يوجد نشاط مسجل على المشروع منذ أسبوعين — يُرجى تسجيل تحديث بالحالة الراهنة والعوائق إن وُجدت.', assignee_id: p.engineer_id, due_date: d.toLocaleDateString('sv-SE') }); });
   } });
 }
 
@@ -103,7 +103,7 @@ export async function openProjectDrawer(id, list) {
   const idx = drawerList.indexOf(id); const prev = idx > 0 ? drawerList[idx - 1] : null, next = idx >= 0 && idx < drawerList.length - 1 ? drawerList[idx + 1] : null;
   const pa = Number(p.progress_actual || 0), pp = Number(p.progress_planned || 0); const cv = Number(p.contract_value || 0), paid = Number(p.paid_amount || 0);
   const lateT = tasks.filter(t => t.due_date && t.due_date < today());
-  const st = stageOf(p.stage); const daysLeft = p.end_date ? Math.ceil((new Date(p.end_date) - new Date()) / 864e5) : null;
+  const st = stageOf(p.stage); const daysLeft = endOf(p) ? Math.round((new Date(endOf(p)) - new Date(today())) / 864e5) : null;
   const lastAct = ups[0]?.happened_on || p.updated_at?.slice(0, 10); const lastDays = lastAct ? Math.floor((Date.now() - new Date(lastAct)) / 864e5) : null;
   const need = [];
   reqs.forEach(r => need.push({ q: { k: 'request', id: r.id, pid: id }, ic: 'inbox', t: `طلب: ${r.title}`, s: pname(r.created_by) }));

@@ -11,7 +11,7 @@ const DSTATUS = { pending: 'لم يردّ بعد', accepted: 'قبل التسل�
 const LOG = { submitted: 'تقديم الطلب', edited: 'تعديل الطلب', delegate_accepted: 'قبول البديل للتسليم', delegate_declined: 'اعتذار البديل', delegate_changed: 'تغيير البديل', pending_approval: 'أُحيل لاعتماد الإدارة', approved: 'اعتماد', rejected: 'رفض', cancelled: 'إلغاء', returned: 'العودة واستلام العمل' };
 const DAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const stBadge = s => `<span class="badge ${s === 'approved' ? 'full' : s === 'returned' ? 'skel' : s === 'rejected' || s === 'cancelled' ? 'bad' : s === 'pending_approval' ? 'ovr' : 'info'}">${LSTATUS[s] || s}</span>`;
-const iso = d => d.toISOString().slice(0, 10);
+const iso = d => d.toLocaleDateString('sv-SE');
 const addD = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const monthKey = d => d.slice(0, 7);
 const fmtRange = (a, b) => `${dateAr(a)} ← ${dateAr(b)}`;

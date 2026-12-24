@@ -4,17 +4,22 @@ import { createClient } from '../vendor/supabase-2.120.0.js';
 const cfg = window.AHC_CONFIG || {};
 // ذاكرة مؤقتة لقراءات الجداول المرجعية (الأسماء، المنشآت، الحوكمة، الإعدادات…): طلب واحد يُشارك بين الصفحات لدقائق،
 // وأي كتابة على الجدول نفسه تُسقط ذاكرته فوراً. القراءات المتزامنة للرابط نفسه تُدمج في طلب واحد.
-const RC_TTL = { profiles: 3e5, settings: 6e5, facilities: 18e5, fac_locations: 6e5, ops_kinds: 18e5, gov_units: 18e5, gov_handoffs: 18e5, gov_rules: 18e5, gov_activities: 18e5, gov_processes: 18e5, gov_router: 18e5, gov_faq: 18e5, gov_frame: 18e5, standards: 18e5, materials: 18e5, std_links: 18e5, services: 18e5, ls_items: 6e5, handover_reqs: 6e5, manual_templates: 6e5, departments: 18e5, units: 18e5 };
+const RC_TTL = { profiles: 3e5, settings: 6e5, facilities: 18e5, fac_locations: 6e5, ops_kinds: 18e5, gov_units: 18e5, gov_handoffs: 18e5, gov_rules: 18e5, gov_activities: 18e5, gov_processes: 18e5, gov_router: 18e5, gov_faq: 18e5, gov_frame: 18e5, standards: 18e5, materials: 18e5, std_links: 18e5, services: 18e5, ls_items: 6e5, handover_reqs: 6e5, manual_templates: 6e5, departments: 18e5, units: 18e5, projects: 15e3, v_project_activity: 15e3 };
 const RC = new Map(); const NB = [101, 204, 205, 304]; const mk = r => new Response(NB.includes(r.status) ? null : r.body, { status: r.status, statusText: r.statusText, headers: r.headers });
 export const clearCache = t => { for (const k of [...RC.keys()]) if (!t || k.startsWith(t + '|')) RC.delete(k); };
 async function cachedFetch(input, init = {}) {
   const url = typeof input === 'string' ? input : input.url, method = (init.method || (typeof input === 'string' ? 'GET' : input.method) || 'GET').toUpperCase();
   const m = url.match(/\/rest\/v1\/([a-z_0-9]+)(\?|$)/); const t = m && m[1];
+  if (method !== 'GET' && method !== 'HEAD') {
+    if (!/\/(rest|functions)\/v1\//.test(url)) return fetch(input, init);
+    // الكتابة تُسقط الذاكرة قبلها وبعدها (قراءة متزامنة مع الحفظ لا تبقي القيمة القديمة)
+    const drop = () => { clearCache('projects'); clearCache('v_project_activity'); if (t) clearCache(t); if (t === 'profiles' || t === 'facilities') clearCache('v_'); };
+    drop(); return fetch(input, init).finally(drop);
+  }
   if (!t) return fetch(input, init);
-  if (method !== 'GET' && method !== 'HEAD') { clearCache(t); if (t === 'profiles' || t === 'facilities') clearCache('v_'); return fetch(input, init); }
   const ttl = RC_TTL[t]; if (!ttl) return fetch(input, init);
-  const h = init.headers; const auth = (h && (h.get ? h.get('Authorization') : h.Authorization || h.authorization)) || '';
-  const key = t + '|' + auth.slice(-24) + '|' + url; const hit = RC.get(key);
+  const h = init.headers, hd = n => (h && (h.get ? h.get(n) : h[n] || h[n.toLowerCase()])) || '';
+  const key = t + '|' + hd('Authorization').slice(-24) + '|' + method + '|' + hd('Accept') + '|' + hd('Prefer') + '|' + url; const hit = RC.get(key);
   if (hit && Date.now() - hit.at < ttl) return mk(await hit.p);
   const p = fetch(input, init).then(async res => ({ ok: res.ok, status: res.status, statusText: res.statusText, headers: [...res.headers.entries()], body: await res.text() }));
   RC.set(key, { at: Date.now(), p }); let r;
@@ -71,33 +76,37 @@ export const REF = { loaded: false, divisions: [], sections: [], items: [], vari
 const CACHE_KEY = 'ahc_ref_cache_v1';
 
 async function fetchAll(table, select, order) {
-  const out = []; const step = 1000; let from = 0;
-  while (true) {
-    let q = sb.from(table).select(select).range(from, from + step - 1);
-    if (order) q = q.order(order);
-    const { data, error } = await q; if (error) throw error;
-    out.push(...data); if (data.length < step) break; from += step;
-  }
+  const step = 1000, page = (from, opt) => { let q = sb.from(table).select(select, opt).range(from, from + step - 1); return order ? q.order(order) : q; };
+  const { data, error, count } = await page(0, { count: 'exact' }); if (error) throw error;
+  const rest = []; for (let f = step; f < count; f += step) rest.push(page(f)); // بقية الصفحات معاً لا واحدة بعد أخرى
+  const out = [...data]; for (const r of await Promise.all(rest)) { if (r.error) throw r.error; out.push(...r.data); }
   return out;
 }
 export async function refVersion() {
   const { data } = await sb.from('settings').select('value,updated_at').eq('key', 'ref_version').maybeSingle();
   return data ? (data.updated_at + '|' + JSON.stringify(data.value)) : 'none';
 }
-export async function loadRef(force = false, onProgress) {
-  const ver = await refVersion();
-  if (!force) {
-    try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (c && c.ver === ver && (Date.now() - c.at) < 6 * 3600e3) { index(c.data); REF.version = ver; return REF; } } catch (e) { }
+// التخزين في Cache Storage لا localStorage: حجم المرجع يتجاوز حد localStorage في آيفون فكان يُحمَّل كاملاً في كل جلسة
+const REF_URL = 'ref-cache/v2.json';
+async function refCached() { try { const r = await (await caches.open('ahc-ref')).match(REF_URL); return r ? await r.json() : null; } catch (e) { return null; } }
+async function refStore(o) { try { localStorage.removeItem(CACHE_KEY); await (await caches.open('ahc-ref')).put(REF_URL, new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } })); } catch (e) { } }
+async function refFetch(ver, onProgress) {
+  onProgress && onProgress('تحميل المرجع الفني (أول مرة على هذا الجهاز)…');
+  const [divisions, sections, items, variants] = await Promise.all([fetchAll('divisions', 'code,ar,en,sort,active', 'sort'), fetchAll('sections', 'code,division_code,ar,en,active', 'code'),
+    fetchAll('items', 'code,section_code,ar,en,unit,status,keywords,active', 'code'), fetchAll('variants', 'code,item_code,ar,en,unit,price,spec,active', 'code')]);
+  const data = { divisions, sections, items, variants }; refStore({ ver, at: Date.now(), data }); return data;
+}
+let refP = null;
+// طلب واحد يُشارك بين الصفحات، والفشل لا يعلق: المحاولة التالية تبدأ من جديد
+export function loadRef(force = false, onProgress) { if (REF.loaded && !force) return Promise.resolve(REF); if (refP && !force) return refP; const p = refP = loadRef0(force, onProgress).finally(() => { if (refP === p) refP = null; }); return p; }
+async function loadRef0(force, onProgress) {
+  const [ver, c] = await Promise.all([refVersion(), force ? null : refCached()]);
+  if (c && c.ver === ver && c.data?.items?.length) {
+    index(c.data); REF.version = ver;
+    if (Date.now() - c.at > 24 * 3600e3) setTimeout(() => refFetch(ver).catch(() => { }), 6000); // تجديد صامت مرة في اليوم، يظهر في الفتح التالي
+    return REF;
   }
-  onProgress && onProgress('تحميل الشُّعب والأقسام…');
-  const [divisions, sections] = await Promise.all([fetchAll('divisions', 'code,ar,en,sort,active', 'sort'), fetchAll('sections', 'code,division_code,ar,en,active', 'code')]);
-  onProgress && onProgress('تحميل البنود…');
-  const items = await fetchAll('items', 'code,section_code,ar,en,unit,status,keywords,active', 'code');
-  onProgress && onProgress('تحميل الخيارات والأسعار…');
-  const variants = await fetchAll('variants', 'code,item_code,ar,en,unit,price,spec,active', 'code');
-  const data = { divisions, sections, items, variants };
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ver, at: Date.now(), data })); } catch (e) { }
-  index(data); REF.version = ver; return REF;
+  index(await refFetch(ver, onProgress)); REF.version = ver; return REF;
 }
 function index(d) {
   Object.assign(REF, d);
@@ -111,7 +120,7 @@ function index(d) {
   REF.items.forEach(i => i.variants.sort((a, b) => a.code.localeCompare(b.code)));
   REF.loaded = true;
 }
-export function invalidateRef() { try { localStorage.removeItem(CACHE_KEY); } catch (e) { } }
+export function invalidateRef() { try { localStorage.removeItem(CACHE_KEY); caches.delete('ahc-ref'); } catch (e) { } }
 export async function itemDetail(code) {
   const { data, error } = await sb.from('items').select('*').eq('code', code).maybeSingle();
   if (error) throw error; return data;
@@ -120,4 +129,8 @@ export async function itemDetail(code) {
 // ---------- CRUD عام
 export async function q(promise) { const { data, error } = await promise; if (error) throw error; return data; }
 export const nowIso = () => new Date().toISOString();
-export const today = () => new Date().toISOString().slice(0, 10);
+// تاريخ اليوم بتوقيت الجهاز لا بتوقيت غرينتش (بعد منتصف الليل في السعودية كان يظهر تاريخ أمس حتى الثالثة فجراً)
+export const dISO = d => { const x = new Date(d), z = n => String(n).padStart(2, '0'); return `${x.getFullYear()}-${z(x.getMonth() + 1)}-${z(x.getDate())}`; };
+export const today = () => dISO(new Date());
+// الانتهاء الساري: المعدّل بأوامر التمديد المعتمدة إن وُجد، وإلا التعاقدي
+export const endOf = p => p?.revised_end_date || p?.end_date || null;

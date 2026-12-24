@@ -33,7 +33,7 @@ class Ctx {
   async projects() {
     if (this.P) return this.P;
     const [p, a, pr, f] = await Promise.all([
-      this.sb.from("projects").select("id,name,ref,stage,category,facility,facility_id,engineer_id,engineer_name,contractor,budget,contract_value,paid_amount,start_date,end_date,progress_planned,progress_actual,status_note,updated_at").eq("archived", false),
+      this.sb.from("projects").select("id,name,ref,stage,category,facility,facility_id,engineer_id,engineer_name,contractor,budget,contract_value,paid_amount,start_date,end_date,revised_end_date,progress_planned,progress_actual,status_note,updated_at").eq("archived", false),
       this.sb.from("v_project_activity").select("project_id,last_activity"),
       this.sb.from("profiles").select("id,full_name"),
       this.sb.from("facilities").select("id,name")]);
@@ -42,6 +42,7 @@ class Ctx {
     const act = Object.fromEntries((a.data ?? []).map((x: Row) => [x.project_id, x.last_activity]));
     const today = todayISO();
     this.P = (p.data ?? []).map((x: Row) => {
+      if (x.revised_end_date) x.end_date = x.revised_end_date; // الانتهاء الساري بعد التمديد المعتمد
       const stage = String(x.stage), last = act[String(x.id)] ?? x.updated_at, gap = Math.round(num(x.progress_planned) - num(x.progress_actual));
       const late = !FINISHED.includes(stage) && ((!!x.end_date && String(x.end_date) < today) || ["متأخر", "متعثر"].includes(String(x.status_note ?? "")));
       return { ...x, _eng: this.names![String(x.engineer_id)] ?? x.engineer_name ?? "—", _fac: this.fac![String(x.facility_id)] ?? x.facility ?? "غير محددة",

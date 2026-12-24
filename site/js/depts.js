@@ -9,7 +9,7 @@ const CRIT = { high: 'عالية', medium: 'متوسطة', low: 'منخفضة' }
 const PER = { day: 'يوم', week: 'أسبوع', month: 'شهر', year: 'سنة' };
 const perLabel = p => p.every === 1 ? { day: 'يومياً', week: 'أسبوعياً', month: 'شهرياً', year: 'سنوياً' }[p.per] : `كل ${p.every} ${{ day: 'أيام', week: 'أسابيع', month: 'أشهر', year: 'سنوات' }[p.per]}`;
 const MAN_PREFIX = { PRJ: 'P', FAC: 'F', MNT: 'M', SAF: 'H', BME: 'B', MED: 'E', GEN: 'S', IT: 'T', TRN: 'V' };
-const month = () => new Date().toISOString().slice(0, 7);
+const month = () => new Date().toLocaleDateString('sv-SE').slice(0, 7);
 const units = () => O.G.units.filter(u => u.kind === 'unit' && u.active !== false);
 export function stats(list) {
   const open = list.filter(isOpen), m = month();
@@ -227,7 +227,7 @@ async function viewAssets(t, code, params, re) {
     const L = list.filter(a => (!st.f || a.facility_id === +st.f) && (!st.s || a.status === st.s) && (!st.q || `${a.code} ${a.name} ${a.category} ${a.maker} ${a.model} ${a.serial}`.includes(st.q)));
     const base = list.filter(a => !st.f || a.facility_id === +st.f);
     t.innerHTML = `<div class="filters"><input id="aq" placeholder="بحث بالرمز أو الاسم أو الموديل أو الرقم التسلسلي…" value="${esc(st.q)}">${sel('af', [['', 'كل المنشآت'], ...O.fac.map(f => [f.id, f.name])], st.f)}<span class="sp"></span>${L.length ? `<button class="btn" id="aQR">${ico('qr')} ملصقات QR (${Math.min(L.length, 600)})</button>` : ''}${can ? '<button class="btn" id="aBulk">إضافة مجمّعة</button><button class="btn primary" id="aAdd">＋ أصل</button>' : ''}</div>
-      <div class="ostats">${Object.entries(AST).map(([k, v]) => `<span style="--c:${v.c};cursor:pointer" data-st="${k}" class="${st.s === k ? 'on' : ''}"><b>${base.filter(a => a.status === k).length}</b>${v.ar}</span>`).join('')}<span style="--c:#A06200"><b>${base.filter(a => a.warranty_end && a.warranty_end >= new Date().toISOString().slice(0, 10)).length}</b>تحت الضمان</span></div>
+      <div class="ostats">${Object.entries(AST).map(([k, v]) => `<span style="--c:${v.c};cursor:pointer" data-st="${k}" class="${st.s === k ? 'on' : ''}"><b>${base.filter(a => a.status === k).length}</b>${v.ar}</span>`).join('')}<span style="--c:#A06200"><b>${base.filter(a => a.warranty_end && a.warranty_end >= new Date().toLocaleDateString('sv-SE')).length}</b>تحت الضمان</span></div>
       ${L.length ? `<div class="tblwrap"><table class="lst"><thead><tr><th>الرمز</th><th>الأصل</th><th>المنشأة والموقع</th><th>الشركة والموديل</th><th>الأهمية</th><th>الحالة</th><th>الضمان</th></tr></thead><tbody>${L.slice(0, 600).map(a => `<tr data-a="${a.id}" style="cursor:pointer"><td class="ltr"><b>${esc(a.code)}</b></td><td>${esc(a.name)}<div class="muted small">${esc(a.category || '')}</div></td><td>${esc(O.F[a.facility_id]?.name || '—')}<div class="muted small">${esc(locLabel(O.Loc[a.location_id]) || '')}</div></td><td>${esc([a.maker, a.model].filter(Boolean).join(' · ') || '—')}<div class="muted small ltr">${esc(a.serial || '')}</div></td><td>${CRIT[a.criticality] || ''}</td><td><span class="opill" style="--c:${AST[a.status].c}">${AST[a.status].ar}</span></td><td>${a.warranty_end ? dateAr(a.warranty_end) : '—'}</td></tr>`).join('')}</tbody></table></div>${L.length > 600 ? `<p class="muted small">يُعرض أول 600 من ${L.length} — استخدم البحث.</p>` : ''}`
         : `<div class="empty-boq">${list.length ? 'لا أصول مطابقة.' : `لا أصول مسجلة لقسم ${esc(uname(code))} بعد. سجّل الأصول (يدوياً أو بلصق قائمة من Excel) ليُبنى تاريخ كل أصل من بلاغاته وأعماله المخططة.`}</div>`}`;
     $('#aq', t).oninput = e => { st.q = e.target.value.trim(); const c = e.target.selectionStart; render(); const i = $('#aq', t); i.focus(); i.setSelectionRange(c, c); };
@@ -291,10 +291,10 @@ async function viewPlans(t, code, params, re) {
   const can = staffOf(code);
   const load = () => q(sb.from('ops_plans').select('*').eq('unit', code).order('next_due')).catch(() => []);
   let plans = await load();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('sv-SE');
   const render = () => {
-    const up = []; const lim = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
-    plans.filter(p => p.active).forEach(p => { let d = p.next_due, n = 0; while (d <= lim && n < 30) { up.push({ p, d }); const x = new Date(d); if (p.per === 'day') x.setDate(x.getDate() + p.every); else if (p.per === 'week') x.setDate(x.getDate() + 7 * p.every); else if (p.per === 'month') x.setMonth(x.getMonth() + p.every); else x.setFullYear(x.getFullYear() + p.every); d = x.toISOString().slice(0, 10); n++; } });
+    const up = []; const lim = new Date(Date.now() + 60 * 864e5).toLocaleDateString('sv-SE');
+    plans.filter(p => p.active).forEach(p => { let d = p.next_due, n = 0; while (d <= lim && n < 30) { up.push({ p, d }); const x = new Date(d); if (p.per === 'day') x.setDate(x.getDate() + p.every); else if (p.per === 'week') x.setDate(x.getDate() + 7 * p.every); else if (p.per === 'month') x.setMonth(x.getMonth() + p.every); else x.setFullYear(x.getFullYear() + p.every); d = x.toLocaleDateString('sv-SE'); n++; } });
     up.sort((a, b) => a.d.localeCompare(b.d));
     const open = O.items.filter(i => i.unit === code && i.plan_id && isOpen(i));
     t.innerHTML = `<div class="toolbar"><p class="muted small m0" style="flex:1">كل خطة تولّد أمر عمل تلقائياً قبل موعدها بمهلة التحضير (صباح كل يوم)، ولا يُغلق الأمر إلا بإكمال بنود الخطة. ثم يُحسب الموعد التالي.</p>${can ? '<button class="btn" id="pGen">توليد المستحق الآن</button><button class="btn primary" id="pAdd">＋ خطة دورية</button>' : ''}</div>
@@ -309,7 +309,7 @@ async function viewPlans(t, code, params, re) {
   render();
 }
 async function planForm(code, p0 = {}, done) {
-  const v = { every: 1, per: 'month', lead_days: 7, priority: 'p4', next_due: new Date().toISOString().slice(0, 10), active: true, checklist: [], ...p0 };
+  const v = { every: 1, per: 'month', lead_days: 7, priority: 'p4', next_due: new Date().toLocaleDateString('sv-SE'), active: true, checklist: [], ...p0 };
   const procs = O.G.procs.filter(p => p.code.startsWith((MAN_PREFIX[code] || '#') + '-') || ['G-06'].includes(p.code)).map(p => [p.code, p.code + ' — ' + p.title]);
   let assets = []; try { assets = await q(sb.from('assets').select('id,code,name,facility_id').eq('unit', code).eq('active', true).order('code').limit(2000)); } catch (e) { }
   let wis = []; try { wis = await q(sb.from('manual_templates').select('code,title,unit,checklist').eq('scope', 'wi').order('sort')); } catch (e) { }
@@ -363,7 +363,7 @@ export async function mountTSDReport(root, params) {
   const byFac = Object.entries(all.filter(i => inM(i.created_at)).reduce((o, i) => (o[i.facility_id] = (o[i.facility_id] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const crit = all.filter(i => ['closure', 'permit', 'impair', 'shutdown'].includes(O.K[i.kind]?.effect) && (inM(i.created_at) || inM(i.closed_at)));
   const maxR = Math.max(1, ...rows.map(r => Math.max(r.rec, r.done)));
-  const months = []; for (let k = 0; k < 12; k++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); months.push(d.toISOString().slice(0, 7)); }
+  const months = []; for (let k = 0; k < 12; k++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); months.push(d.toLocaleDateString('sv-SE').slice(0, 7)); }
   root.innerHTML = `<div class="toolbar noprint"><a class="btn sm" href="#/tsd">→ لوحة الإدارة</a><span class="sp"></span><select id="rm">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${mAr(x)}</option>`).join('')}</select><button class="btn" id="rx">تصدير Excel</button><button class="btn primary" onclick="print()">طباعة / PDF</button></div>
     <div class="tsdrep"><header class="fmrep-h"><img src="assets/logo.png" alt=""><div><h1>التقرير الشهري لإدارة الخدمات الفنية</h1><p>تجمع الأحساء الصحي · ${mAr(m)}</p></div><div class="fmrep-d">تاريخ الإصدار<br><b>${dateAr(new Date())}</b></div></header>
     <div class="fmrep-k"><div><b>${T.rec}</b><span>طلب وعمل جديد</span></div><div class="g"><b>${T.done}</b><span>أُنجز</span></div><div><b>${doneAll.length ? Math.round(okAll / doneAll.length * 100) + '٪' : '—'}</b><span>أُنجز ضمن المهلة</span></div><div class="${T.late ? 'r' : ''}"><b>${T.late}</b><span>متأخر نهاية الشهر</span></div><div><b>${T.open}</b><span>مفتوح نهاية الشهر</span></div><div><b>${ratedAll.length ? (ratedAll.reduce((a, b) => a + b.rating, 0) / ratedAll.length).toFixed(1) : '—'}</b><span>رضا أصحاب الطلبات</span></div></div>

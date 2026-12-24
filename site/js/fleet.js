@@ -257,7 +257,7 @@ function printTrip(tr, v) {
 
 // ---------- سجل الحركة
 function viewTrips(t, params, re) {
-  const m = params.get('m') || new Date().toISOString().slice(0, 7);
+  const m = params.get('m') || new Date().toLocaleDateString('sv-SE').slice(0, 7);
   const render = async () => {
     const f = Object.fromEntries(new FormData($('#flf', t)));
     const [y, mo] = f.m.split('-').map(Number), a = new Date(y, mo - 1, 1), b = new Date(y, mo, 1);

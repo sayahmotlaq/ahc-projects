@@ -33,8 +33,8 @@ export const OST = { open: 'مفتوحة', in_progress: 'قيد المعالجة
 const OSTC = { open: '#C0392B', in_progress: '#1B6CA8', verify: '#C99A1E', closed: '#2E8B57' };
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monthAr = d => d ? `${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : '—';
-const thisMonth = () => new Date().toISOString().slice(0, 7) + '-01';
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const thisMonth = () => new Date().toLocaleDateString('sv-SE').slice(0, 7) + '-01';
+const todayIso = () => new Date().toLocaleDateString('sv-SE');
 const canW = () => ['admin', 'facility'].includes(role());
 const stLabel = (s, sys) => SCALE[scaleOf(sys)]?.[s] || ST[s]?.ar || '—';
 const pill = (s, sys) => s ? `<span class="fmpill" style="--c:${ST[s].c}"><i>${ST[s].i}</i>${esc(stLabel(s, sys))}</span>` : '<span class="fmpill none">لم يُفحص</span>';
@@ -371,7 +371,7 @@ async function viewRound(t, params, re) {
       if (!a) return; auto = a === 'auto'; }
     const fixed = D.obs.filter(o => o.facility_id === fid && o.status !== 'closed' && o.system_code && val[o.system_code]?.status === 'good');
     const rid = await save('submitted'); if (!rid) return;
-    if (auto) { try { await q(sb.from('fm_obs').insert(need.map(s => { const v = val[s.code].status; return { facility_id: fid, system_code: s.code, track: TR, title: `${s.name}: ${stLabel(v, s)}`, details: val[s.code].note.trim(), severity: v, proc: suggestProc(s, v), step: 1, owner: s.owner, source: 'round', round_id: rid, created_by: session.user.id, due_date: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10) }; }))); toast(`أُنشئت ${need.length} ملاحظة بموعد أسبوعين — حدّد المسؤول بالاسم من صفحة الملاحظات`); } catch (e) { err(e); } }
+    if (auto) { try { await q(sb.from('fm_obs').insert(need.map(s => { const v = val[s.code].status; return { facility_id: fid, system_code: s.code, track: TR, title: `${s.name}: ${stLabel(v, s)}`, details: val[s.code].note.trim(), severity: v, proc: suggestProc(s, v), step: 1, owner: s.owner, source: 'round', round_id: rid, created_by: session.user.id, due_date: new Date(Date.now() + 14 * 864e5).toLocaleDateString('sv-SE') }; }))); toast(`أُنشئت ${need.length} ملاحظة بموعد أسبوعين — حدّد المسؤول بالاسم من صفحة الملاحظات`); } catch (e) { err(e); } }
     if (fixed.length) await closeFixed(fixed);
     await load(); viewRound(t, params, re);
   });
@@ -631,7 +631,7 @@ async function bulkObs(done) {
   const items = D.sys, SC = SCALE[trk().scale] || SCALE.sys;
   await modal(`<form id="bf" class="pgrid"><p class="wide muted small m0">سطر لكل ملاحظة. يمكن أن يبدأ السطر برقم الملاحظة في التقرير ثم « | ». مثال: <span class="ltr">12 | لا توجد بطاقة بيانات سلامة لمادة التنظيف في غرفة الجانيتور</span></p>
     ${field('المنشأة *', sel('facility_id', [['', '—'], ...D.fac.map(f => [f.id, f.name])], '', 'required'))}${field('البند', sel('system_code', [['', '— (عام للمنشأة)'], ...items.map(s => [s.code, s.name])], ''))}
-    ${field('الخطورة', sel('severity', [['attention', SC.attention], ['partial', SC.partial], ['down', SC.down]], 'attention'))}${field('تاريخ الزيارة أو التقييم', inp('visit_date', new Date().toISOString().slice(0, 10), 'type="date"'))}
+    ${field('الخطورة', sel('severity', [['attention', SC.attention], ['partial', SC.partial], ['down', SC.down]], 'attention'))}${field('تاريخ الزيارة أو التقييم', inp('visit_date', new Date().toLocaleDateString('sv-SE'), 'type="date"'))}
     ${field('الملاحظات *', '<textarea name="lines" rows="10" required></textarea>', 'wide')}
     <div class="btnrow end wide"><button type="button" class="btn" data-x>إلغاء</button><button class="btn primary">إضافة الملاحظات</button></div></form>`, { title: 'لصق ملاحظات — ' + trk().name, wide: true, onOpen: (w, close) => {
     $('#bf', w).onsubmit = async e => { e.preventDefault(); const x = formData(e.target); const s = D.S[x.system_code];

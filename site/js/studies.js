@@ -249,6 +249,6 @@ async function exportSpecXlsx(set, lines, prj) {
     const codes = lines.map(l => l.item_code), full = {};
     for (let i = 0; i < codes.length; i += 150) (await q(sb.from('items').select('*').in('code', codes.slice(i, i + 150)))).forEach(it => full[it.code] = it);
     const { exportSpecExcel } = await import('./excel.js'); const { logo } = await import('./boq.js');
-    await exportSpecExcel({ ...prj, date: new Date().toISOString().slice(0, 10), contractor: set.contractor, setName: set.name, notes: set.notes, status: SPEC_ST[set.status] }, lines.map(l => ({ ...l, it: { ...REF.byItem[l.item_code], ...full[l.item_code] }, vs: l.variants.map(c => REF.byVar[c]).filter(Boolean) })), REF, SUBMIT, await logo());
+    await exportSpecExcel({ ...prj, date: new Date().toLocaleDateString('sv-SE'), contractor: set.contractor, setName: set.name, notes: set.notes, status: SPEC_ST[set.status] }, lines.map(l => ({ ...l, it: { ...REF.byItem[l.item_code], ...full[l.item_code] }, vs: l.variants.map(c => REF.byVar[c]).filter(Boolean) })), REF, SUBMIT, await logo());
   } catch (e) { err(e); }
 }

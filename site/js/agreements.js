@@ -112,7 +112,7 @@ async function view(root, id) {
   const sb1 = $('#agSave', root); if (sb1) sb1.onclick = () => save().catch(err);
   const del = $('#agDel', root); if (del) del.onclick = async () => { if (!await confirm('حذف هذه الاتفاقية نهائياً؟', 'حذف', true)) return; await q(sb.from('agreements').delete().eq('id', a.id)).catch(err); location.hash = '#/agreements'; };
   $('#agSt', root).onchange = async e => { const st = e.target.value; const log = [...(a.log || []), { at: new Date().toISOString(), by: session.profile?.full_name || '', ev: 'الحالة: ' + AST[st][0] }];
-    try { await q(sb.from('agreements').update({ status: st, log, signed_at: st === 'signed' ? new Date().toISOString().slice(0, 10) : a.signed_at }).eq('id', a.id)); a.status = st; a.log = log; toast('تم تحديث الحالة'); } catch (x) { err(x); } };
+    try { await q(sb.from('agreements').update({ status: st, log, signed_at: st === 'signed' ? new Date().toLocaleDateString('sv-SE') : a.signed_at }).eq('id', a.id)); a.status = st; a.log = log; toast('تم تحديث الحالة'); } catch (x) { err(x); } };
   $$('[data-out]', root).forEach(b => b.onclick = async () => { const [kind, fmt] = b.dataset.out.split(':');
     const { prepDoc } = await import('./pdfdoc.js'); const win = fmt === 'pdf' ? prepDoc() : null; if (fmt === 'pdf' && !win) return;
     try { await save(true); await output(a, t, kind, fmt, win); } catch (e) { if (win) win.close(); err(e); } });

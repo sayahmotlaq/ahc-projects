@@ -42,7 +42,7 @@ export async function pickLocation(init, title = 'تحديد الموقع') {
 
 // ---------- حالة المشروع على الخريطة (أولوية: عاجل > ينتظرني > تنفيذ > مستلم > دراسة)
 export function projectStatus(p, D) {
-  const chHigh = D.chs.filter(c => c.project_id === p.id && ((c.score ?? 0) >= 8 || (c.due_date && c.due_date < new Date().toISOString().slice(0, 10))));
+  const chHigh = D.chs.filter(c => c.project_id === p.id && ((c.score ?? 0) >= 8 || (c.due_date && c.due_date < new Date().toLocaleDateString('sv-SE'))));
   const mine = D.inbox.filter(i => i.q && i.q.pid === p.id);
   const needMe = mine.filter(i => ['request', 'submittal', 'payment', 'change'].includes(i.q.k));
   const late = isLate(p);

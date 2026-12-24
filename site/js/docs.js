@@ -60,7 +60,7 @@ export async function projectDocs(t, p) {
   const ds = $('#dScan', t); if (ds) ds.onclick = async () => (await import('./smart.js')).openScan({ project_id: p.id });
   if (canDocs()) { $('#dNew').onclick = () => docForm(null, p, () => projectDocs(t, p)); $$('[data-d]', t).forEach(b => b.onclick = () => docForm(rows.find(x => x.id === +b.getAttribute('data-d')), p, () => projectDocs(t, p))); }
 }
-const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
 export async function docForm(d, p, done, preset) {
   const v = d || { category: 'contract', doc_date: today(), ...(preset || {}) };
   await modal(`<form id="f" class="pgrid">
@@ -179,7 +179,7 @@ export async function subForm(s, p, existing, done, resubmitOf = null) {
       qi.onchange = () => { if (!qi.value.trim()) { refIn.value = ''; titIn.value = ''; } };
       $('#specfree', w).oninput = () => { refIn.value = ''; titIn.value = $('#specfree', w).value.trim(); };
       $('#f', w).onsubmit = async e => { e.preventDefault(); const f = formData(e.target); const btn = e.target.querySelector('button.primary'); btn.disabled = true;
-        try { const due = f.due_on || (() => { const d = new Date(f.submitted_on || today()); d.setDate(d.getDate() + SLA); return d.toISOString().slice(0, 10); })();
+        try { const due = f.due_on || (() => { const d = new Date(f.submitted_on || today()); d.setDate(d.getDate() + SLA); return d.toLocaleDateString('sv-SE'); })();
           const m = f.spec_source; if (m === 'boq' && !f.boq_line_id) { btn.disabled = false; return err('اختر البند من جدول الكميات أو غيّر طريقة التحديد'); }
           const row = { project_id: p.id, kind: f.kind, title: f.title.trim(), description: f.description.trim(), spec_source: m, boq_line_id: m === 'boq' ? Number(f.boq_line_id) : null, spec_ref: m === 'free' ? '' : f.spec_ref, spec_title: m === 'free' ? $('#specfree', w).value.trim() : f.spec_title, submitted_by: f.submitted_by.trim(), submitted_on: f.submitted_on || today(), due_on: due };
           let sid = s?.id;
