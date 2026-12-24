@@ -89,7 +89,7 @@ export async function refVersion() {
 // التخزين في Cache Storage لا localStorage: حجم المرجع يتجاوز حد localStorage في آيفون فكان يُحمَّل كاملاً في كل جلسة
 const REF_URL = 'ref-cache/v2.json';
 async function refCached() { try { const r = await (await caches.open('ahc-ref')).match(REF_URL); return r ? await r.json() : null; } catch (e) { return null; } }
-async function refStore(o) { try { localStorage.removeItem(CACHE_KEY); await (await caches.open('ahc-ref')).put(REF_URL, new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } })); } catch (e) { } }
+async function refStore(o) { try { const body = JSON.stringify(o); /* قبل أي انتظار: index() يضيف روابط دائرية للبيانات نفسها */ localStorage.removeItem(CACHE_KEY); await (await caches.open('ahc-ref')).put(REF_URL, new Response(body, { headers: { 'content-type': 'application/json' } })); } catch (e) { console.warn('ref cache', e?.message); } }
 async function refFetch(ver, onProgress) {
   onProgress && onProgress('تحميل المرجع الفني (أول مرة على هذا الجهاز)…');
   const [divisions, sections, items, variants] = await Promise.all([fetchAll('divisions', 'code,ar,en,sort,active', 'sort'), fetchAll('sections', 'code,division_code,ar,en,active', 'code'),
