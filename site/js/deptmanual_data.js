@@ -74,4 +74,4 @@ TRN: {
   not: [['سيارات الإسعاف ونقل المرضى', 'BEN'], ['نقل الأثاث', 'GEN']]
 }
 };
-export const REL = { PRJ: ['AC', 'CR', 'SG', 'CL', 'IC-06', 'IC-07'], FAC: ['SG', 'SC', 'AC', 'CL-07'], MNT: ['SC-02', 'IC-01', 'IC-04', 'IC-08', 'AC-02', 'AC-12', 'CR-03', 'CL-03'], BME: ['CL-03', 'CL-05', 'CL-06', 'SF-03'], MED: ['CL-02', 'CL-05', 'CL-06', 'CR-02'], GEN: ['IC-02', 'IC-03', 'IC-05'], IT: ['SC', 'CL-08'], SAF: ['SF', 'SG-04', 'AC-05', 'IC-06'], TRN: ['AC-10'] };
+export const REL = { PRJ: ['AC', 'CR', 'SG', 'CL', 'IC-06', 'IC-07'], FAC: ['SG', 'SC', 'AC', 'CL-07'], MNT: ['SC-02', 'IC-01', 'IC-04', 'IC-08', 'AC-02', 'AC-12', 'CR-03', 'CR-06', 'CR-07', 'CL-03', 'CL-10'], BME: ['CL-03', 'CL-05', 'CL-06', 'CL-10', 'CL-11', 'SF-03'], MED: ['CL-02', 'CL-05', 'CL-06', 'CL-09', 'CL-10', 'CL-11', 'CL-12', 'CR-02'], GEN: ['IC-02', 'IC-03', 'IC-05'], IT: ['SC', 'CL-08'], SAF: ['SF', 'SG-04', 'AC-05', 'IC-06'], TRN: ['AC-10'] };

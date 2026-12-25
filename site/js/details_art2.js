@@ -152,3 +152,4 @@ export const ART2 = {
     return [q.out('المسقط واتجاه الهواء (توضيحي)', '1 هواء داخل عبر فلتر HEPA · 2 السرير في مجرى الهواء النظيف · 3 السحب في الجهة المقابلة')];
   }
 };
+export { room, door, couch, seat, stool, basinP, top, bin, pc, wheel, free, curtain, doorEl, GR, YL };
