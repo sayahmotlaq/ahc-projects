@@ -105,6 +105,8 @@ async function viewSvc(root, code) {
   const refs = [procs.length ? `<h4 class="sub-h">الإجراءات</h4><ul class="svc-refs">${pc.filter(c => P[c]).map(c => `<li><a class="gref in" data-peek="${c}" href="#/gov/sop/${c}">${c}</a> ${esc(P[c].title)} ${uchip(P[c].owner)}</li>`).join('')}</ul>` : '',
     rules.length ? `<h4 class="sub-h">القواعد</h4><ul class="svc-refs">${rules.map(r => `<li><a class="gref in" data-peek="${r.code}" href="#/gov/rules/${r.code}">${r.code}</a> <b>${esc(r.title)}</b> — <span class="muted">${esc(r.statement)}</span></li>`).join('')}</ul>` : '',
     auth.length ? `<h4 class="sub-h">حدود الاعتماد</h4><ul class="svc-refs">${auth.map(a => `<li><a class="gref in" href="#/gov/frame/auth?h=${a.code}">${a.code}</a> ${esc(a.title)} — يعتمد: ${(a.data?.approve || []).map(x => x === 'HEAD' ? '<span class="uchip" style="--c:#6B7A88">رئيس القسم المختص</span>' : uchip(x)).join(' ')}${a.data?.limit ? ` <small class="muted">(${esc(a.data.limit)})</small>` : ''}</li>`).join('')}</ul>` : ''].join('');
+  const figs = await import('./details.js').then(m => m.detailsFor(s.code)).catch(() => []);
+  add('figs', 'الرسومات والمقاسات', figs.length ? `<ul class="svc-refs">${figs.map(d => `<li><a class="gref in" href="#/details/${d.c}">${d.c}</a> <b>${esc(d.t)}</b> — <span class="muted">${esc(d.sum)}</span></li>`).join('')}</ul>` : '');
   add('refs', 'المراجع', refs);
   if (planned) parts.splice(1, 0, ['todo', 'ما بقي لهذه الخدمة', `<div class="notice">هذه الخدمة <b>قيد الإعداد</b>: المسار والإجراء الحاكم جاهزان أعلاه ويمكن رفع الطلب الآن. تُستكمل الأدوار والاشتراطات والمواصفات وطريقة التنفيذ في الدفعات القادمة.</div>`]);
 

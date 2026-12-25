@@ -147,9 +147,10 @@ function viewManual(t, code, procs) {
   const shared = O.G.procs.filter(p => p.code.startsWith('G-') && ((p.owner === code) || (p.units || []).includes(code) || (p.steps || []).some(s => s.unit === code)));
   const rules = (O.G.rules || []).filter(r => r.owner === code);
   const card = p => `<a class="gproc" href="#/gov/sop/${p.code}" data-peek="${p.code}" style="--c:${ucolor(p.owner)}"><div class="gpc"><b>${esc(p.code)}</b><span class="badge ${p.status === 'approved' ? 'full' : 'skel'}">${p.status === 'approved' ? 'معتمد' : 'مسودة'} v${esc(p.version || '1.0')}</span></div><h3>${esc(p.title)}</h3><p>${esc(p.goal || '')}</p><small class="muted">${(p.steps || []).length} خطوة</small></a>`;
-  t.innerHTML = `<div class="pcard"><h2>دليل إجراءات ${esc(uname(code))} <a class="small" href="#/gov/sops">كل الأدلة ‹</a></h2>${procs.length ? `<div class="gprocs">${procs.map(card).join('')}</div>` : '<p class="muted">لم يُعدّ دليل هذا القسم بعد.</p>'}</div>
+  t.innerHTML = `<div id="dmOps"></div><div class="pcard"><h2>دليل إجراءات ${esc(uname(code))} <a class="small" href="#/gov/sops">كل الأدلة ‹</a></h2>${procs.length ? `<div class="gprocs">${procs.map(card).join('')}</div>` : '<p class="muted">لم يُعدّ دليل هذا القسم بعد.</p>'}</div>
     <div class="pcard"><h2>إجراءات مشتركة يشارك فيها القسم</h2>${shared.length ? `<div class="gprocs">${shared.map(card).join('')}</div>` : '<p class="muted">—</p>'}</div>
     ${rules.length ? `<div class="pcard"><h2>القواعد الحاكمة التي يملكها القسم</h2><div class="drules">${rules.map(r => `<a class="gref" data-peek="${r.code}" href="#/gov/rules/${r.code}"><b>${esc(r.code)}</b> ${esc(r.title)}</a>`).join('')}</div></div>` : ''}`;
+  import('./deptmanual.js').then(m => m.opsBlock($('#dmOps', t), code)).catch(e => console.warn('deptmanual', e));
 }
 
 function viewTeam(t, code, team, mine, re) {
